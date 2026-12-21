@@ -89,22 +89,44 @@ a.chip{text-decoration:none;display:inline-block}
 /* ---------- Fiche dispositif ---------- */
 .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ln b{font-size:12px;color:var(--mut)}
+/* ---------- Pictos ---------- */
+svg.i{width:1.25em;height:1.25em;vertical-align:-.25em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;flex:none}
+svg.i .bg{fill:currentColor;fill-opacity:.2}
+h1 svg.i{color:var(--acc)}
+.bub .ico svg.i,.hub span svg.i{width:1.3em;height:1.3em;display:block}
+.tis{font-size:18px;opacity:1}
+.picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px;margin-top:4px}
+.pkbox{max-height:320px;overflow:auto;padding-right:4px}
+.pk{aspect-ratio:1;border:2px solid #eceaff;border-radius:12px;background:#fff;color:var(--ink);font-size:20px;cursor:pointer}
+.pk:hover{background:#eceaff}
+.pk.sel{background:var(--acc);border-color:var(--acc);color:#fff}
+.dt{color:var(--mut);font-size:12px;margin-left:6px}
+.da{float:right;display:inline-flex;gap:4px}
+.dcs h3 .btn{font-size:12px;padding:3px 10px;margin-left:8px;font-weight:400}
+.rm input{width:auto;margin-right:6px}
+.dc{display:flex;align-items:center;gap:4px;padding:3px 8px;margin-bottom:3px;border-radius:8px}
+.dc .nom{flex:1;min-width:0;text-align:left;border:0;background:none;padding:0;font:inherit;font-size:13px;color:var(--ink);text-decoration:none;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dc .nom:hover{color:var(--acc);text-decoration:underline}
+.dc .dt{white-space:nowrap}
+.ib{border:0;background:none;padding:3px 5px;border-radius:6px;cursor:pointer;color:var(--mut);font-size:14px;line-height:1}
+.ib:hover{background:#dcd8ff;color:var(--ink)}
+.fmt{display:inline-block;min-width:44px;margin-right:4px;padding:1px 5px;border-radius:5px;color:#fff;font-size:10px;font-weight:700;text-align:center;pointer-events:none}
 </style>
 </head>
 <body>
 <header>
-  <h1>🧭 Boussole sociale</h1>
+  <h1><span data-ic="compass"></span> Boussole sociale</h1>
   <nav>
-    <button class="tab" data-a="tab" data-v="themes">🏷️ Thèmes</button>
-    <button class="tab" data-a="tab" data-v="partenaires">🏢 Partenaires</button>
-    <button class="tab" data-a="tab" data-v="dispositifs">📋 Dispositifs</button>
+    <button class="tab" data-a="tab" data-v="themes"><span data-ic="tag"></span> Thèmes</button>
+    <button class="tab" data-a="tab" data-v="partenaires"><span data-ic="building"></span> Partenaires</button>
+    <button class="tab" data-a="tab" data-v="dispositifs"><span data-ic="list"></span> Dispositifs</button>
   </nav>
-  <input id="q" placeholder="🔎 Rechercher…">
-  <button class="btn" data-a="rand">🎲 Surprends-moi</button>
-  <button class="btn p" data-a="add" id="addb">＋ Ajouter</button>
-  <button class="btn" data-a="adddoc" id="adddocb">📎 Document</button>
-  <button class="btn" data-a="cfg" id="cfgb" title="Adresse du formulaire d'ajout de document">⚙️</button>
-  <button class="btn" data-a="refresh" title="Rafraîchir">⟳</button>
+  <input id="q" placeholder="Rechercher…">
+  <button class="btn" data-a="rand"><span data-ic="dice"></span> Surprends-moi</button>
+  <button class="btn p" data-a="add" id="addb"><span data-ic="plus"></span> Ajouter</button>
+  <button class="btn" data-a="adddoc" id="adddocb"><span data-ic="clip"></span> Document</button>
+  <button class="btn" data-a="cfg" id="cfgb" title="Adresse du formulaire d'ajout de document"><span data-ic="gear"></span></button>
+  <button class="btn" data-a="refresh" title="Rafraîchir"><span data-ic="refresh"></span></button>
 </header>
 <main id="main"></main>
 <div id="ov"></div>
@@ -115,10 +137,135 @@ a.chip{text-decoration:none;display:inline-block}
 const CONSULT = new URLSearchParams(location.search).get('mode') === 'consult';
 const PAL = ['#5b5bd6','#e8590c','#0b9d8a','#d6336c','#2f9e44','#1c7ed6','#f08c00','#7048e8'];
 
+// ---------- Pictos SVG (dessin 24×24, deux tons) ----------
+const C = (x,y,r) => `M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0z`;
+// Pictos proposés pour les thèmes : clé: [libellé, forme à fond teinté, traits]
+const THEMES_IC = {
+  home:['Logement','M5 10v10h14V10l-7-6z','M2.5 12 12 4l9.500 8M10 20v-6h4v6'],
+  briefcase:['Emploi','M3 8h18v12H3z','M9 8V5h6v3M3 13h18M12 12v3'],
+  euro:['Budget, aides',C(12,12,9),'M15.5 8.5a5 5 0 1 0 0 7M7 11h6M7 14h5'],
+  heart:['Santé, soutien','M12 20S3 14.500 3 8.800A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 9 1.800C21 14.500 12 20 12 20z',''],
+  health:['Soins','M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',''],
+  family:['Famille',C(8,7,3)+C(17,9,2.5),'M2 20v-2a6 6 0 0 1 12 0v2M14.500 14.500A4.500 4.500 0 0 1 22 18v2'],
+  child:['Enfance',C(12,8,5),'M10 7.500h.01M14 7.500h.01M10 10q2 1.500 4 0M12 13v4M8 21l4-4 4 4M7 15h10'],
+  elder:['Seniors',C(10,5,2.5),'M10 9 8 15l3 2v4M8 15l-2 6M10 10l4 3h2M17 13v8'],
+  access:['Handicap',C(10,16,5),'M11 4h.01M11 7v7h5l3 6M11 10h5'],
+  school:['École, formation','M2 9l10-5 10 5-10 5z','M6 11v5q6 4 12 0v-5M22 9v6'],
+  book:['Lecture, langue','M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1z','M12 6v14'],
+  food:['Alimentation','M4 11h16a8 8 0 0 1-16 0z','M8 3q-2 2 0 5M12 3q-2 2 0 5M16 3q-2 2 0 5M8 21h8'],
+  car:['Mobilité','M3 17v-5l2.500-6h13l2.500 6v5z','M3 12h18M6 17v3M18 17v3M7 14.500h.01M17 14.500h.01'],
+  bus:['Transports','M5 4h14v13H5z','M5 11h14M8 17v3M16 17v3M8 14h.01M16 14h.01'],
+  scale:['Droit, justice','M2 14l3-7 3 7a3 3 0 0 1-6 0zM16 14l3-7 3 7a3 3 0 0 1-6 0z','M12 3v18M8 21h8M5 7h14'],
+  shield:['Protection','M12 3l8 3v6q-1 6-8 9-7-3-8-9V6z','M8.500 12l2.500 2.500 4.500-5'],
+  globe:['Étrangers, international',C(12,12,9),'M3 12h18M12 3q-8 9 0 18M12 3q8 9 0 18'],
+  chat:['Écoute','M4 4h16v12H10l-5 4v-4H4z','M8 9h8M8 12h5'],
+  hand:['Solidarité','M7 12V6a1.500 1.500 0 0 1 3 0V4a1.500 1.500 0 0 1 3 0v2a1.500 1.500 0 0 1 3 0v2a1.500 1.500 0 0 1 3 0v6a7 7 0 0 1-13 4l-3-5a1.500 1.500 0 0 1 3-1z','M10 6v5M13 6v5M16 8v3'],
+  people:['Vie sociale',C(12,7,3),'M6 20v-2a6 6 0 0 1 12 0v2M4 8a2 2 0 1 0 .1 0M20 8a2 2 0 1 0 .1 0M1 18q0-4 4-5M23 18q0-4-4-5'],
+  brain:['Santé mentale','M12 5a4 4 0 0 0-7 3 4 4 0 0 0 0 7 4 4 0 0 0 7 3 4 4 0 0 0 7-3 4 4 0 0 0 0-7 4 4 0 0 0-7-3z','M12 5v13M8 10q2 0 2 2M16 14q-2 0-2-2'],
+  bulb:['Énergie','M9 16q-4-3-4-7a7 7 0 0 1 14 0q0 4-4 7z','M9 19h6M10 22h4'],
+  leaf:['Environnement','M5 19C3 8 11 4 21 4c0 11-6 18-16 15z','M3 21 15 10'],
+  phone:['Urgence, contact','M5 3h4l2 5-3 2q2 4 6 6l2-3 5 2v4q-1 2-3 2C9 21 3 13 3 5z',''],
+  laptop:['Numérique','M4 5h16v11H4z','M2 20h20'],
+  doc:['Démarches','M6 3h8l5 5v13H6z','M14 3v5h5M9 13h7M9 17h5'],
+  sport:['Sport, loisirs',C(12,12,9),'M5.500 6q6 6 0 12M18.500 6q-6 6 0 12M3 12h18'],
+  culture:['Culture','M3 5q9 3 18 0v7q-2 9-9 9t-9-9z','M8 10h.01M16 10h.01M8 15q4 3 8 0'],
+  bed:['Hébergement','M3 11h18v6H3z','M3 5v15M21 17v3M6 11V8h6v3'],
+  alert:['Violences, urgence','M12 3 22 20H2z','M12 9v5M12 17h.01'],
+  star:['Autre','M12 3l2.700 5.600 6.100.9-4.400 4.300 1 6.100-5.400-2.900-5.400 2.900 1-6.100-4.400-4.300 6.100-.9z',''],
+  pin:['Repère','M12 22S5 15 5 9.500a7 7 0 0 1 14 0C19 15 12 22 12 22z',C(12,9.5,2.5)]
+};
+Object.assign(THEMES_IC, {
+  idcard:['État civil','M3 5h18v14H3z',C(8,11,2)+'M5 16q3-4 6 0M14 10h4M14 14h4'],
+  vote:['Élections','M4 11h16v10H4z','M8 11V3h8v8M10 7l1.500 1.500L14 6'],
+  flag:['Citoyenneté','M5 4h14l-3 4.500 3 4.500H5z','M5 3v19'],
+  townhall:['Mairie, administration','M3 9l9-6 9 6z','M5 10v8M10 10v8M14 10v8M19 10v8M3 21h18'],
+  police:['Sécurité, police','M12 3l8 3v6q-1 6-8 9-7-3-8-9V6z','M12 8l1.200 2.500 2.800.4-2 2 .5 2.700-2.500-1.300-2.500 1.300.5-2.700-2-2 2.800-.4z'],
+  fire:['Incendie, secours','M12 2c1 5 7 7 7 13a7 7 0 0 1-14 0c0-3 2-5 3-6 0 2 1 3 2 3 2-3 0-6 2-10z',''],
+  water:['Eau, assainissement','M12 3s7 7.500 7 12a7 7 0 0 1-14 0c0-4.500 7-12 7-12z','M9 15q0 3 3 3'],
+  waste:['Déchets, tri','M6 8h12l-1 13H7z','M4 8h16M9 8V4h6v4M10 12v5M14 12v5'],
+  road:['Voirie, travaux','M7 3h10l4 18H3z','M12 5v2M12 11v2M12 17v2'],
+  urban:['Urbanisme, permis','M3 21V9h7V3h11v18z','M6 13h1M6 17h1M14 7h3M14 11h3M14 15h3'],
+  tree:['Espaces verts, forêt','M12 3 5 12h3l-4 5h16l-4-5h3z','M12 17v5'],
+  farm:['Agriculture','M4 15h9V8H8v3H4z',C(7,18,2.5)+C(18,17,3.5)+'M13 14h3M11 8V5'],
+  paw:['Animaux',C(12,16,4),C(5,11,1.8)+C(9,6,1.8)+C(15,6,1.8)+C(19,11,1.8)],
+  shop:['Économie, commerce','M4 10h16v11H4z','M3 10l2-6h14l2 6M9 21v-6h6v6'],
+  factory:['Entreprises, industrie','M3 21V10l6 4v-4l6 4V4h5v17z','M7 18h1M12 18h1M17 18h1'],
+  tourism:['Tourisme','M5 8h14v12H5z','M9 8V4h6v4M9 8v12M15 8v12'],
+  monument:['Patrimoine','M4 21V5h3v3h3V5h4v3h3V5h3v16z','M10 21v-4a2 2 0 0 1 4 0v4'],
+  music:['Musique, arts',C(7,18,3)+C(18,16,3),'M10 18V5l11-2v13'],
+  baby:['Petite enfance','M8 8h8v13H8z','M9 8V6h6v2M10 6q0-4 2-4t2 4M8 13h3M8 17h3'],
+  youth:['Jeunesse',C(12,6,3),'M12 9v7M12 16l-4 6M12 16l4 6M5 8l7 4 7-4'],
+  meal:['Cantine, restauration',C(14,12,6),'M4 3v5a2 2 0 0 0 4 0V3M6 3v18M14 9v6'],
+  bike:['Vélo, mobilité douce',C(6,16,4)+C(18,16,4),'M6 16l4-8h6l2 8M10 8l4 8H6M9 5h3M16 8V5'],
+  sea:['Mer, littoral, pêche','M5 14 12 3v11z','M3 16h18l-3 4H6zM2 22q3-2 5 0 3-2 5 0 3-2 5 0 3-2 5 0'],
+  risk:['Risques naturels, météo','M7 15a4 4 0 0 1 0-8 6 6 0 0 1 11 1 3.500 3.500 0 0 1 0 7z','M12 14l-3 4h4l-2 4'],
+  tax:['Impôts, taxes','M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z','M9 14l6-6M9 8h.01M15 14h.01'],
+  retire:['Retraite','M3 12a9 9 0 0 1 18 0z','M12 12v7a2 2 0 0 1-4 0'],
+  pharmacy:['Pharmacie, médicaments','M4 14 14 4a4.200 4.200 0 0 1 6 6L10 20a4.200 4.200 0 0 1-6-6z','M9 9l6 6'],
+  vaccine:['Prévention, vaccination','M8 11l6-6 5 5-6 6H8z','M3 21l5-5M15 3l6 6M18 6l3-3'],
+  equality:['Égalité, discriminations',C(12,12,9),'M8 10h8M8 14h8'],
+  mediation:['Médiation, accès au droit','M2 4h13v9H8l-4 3v-3H2z','M18 9h4v9h-2v3l-4-3h-6v-2'],
+  funeral:['Décès, cimetière','M6 21V9a6 6 0 0 1 12 0v12z','M12 8v7M9.500 10.500h5M3 21h18'],
+  veteran:['Anciens combattants',C(12,15,6),'M8 3l4 6 4-6M12 12v6M9 15h6'],
+  research:['Enseignement supérieur, recherche','M9 3h6v5l5 11v2H4v-2L9 8z','M8 3h8M7 15h10']
+});
+const GROUPES = {
+  'Administration et citoyenneté':'townhall idcard vote flag doc tax veteran funeral',
+  'Social et solidarité':'hand heart people family elder retire access equality euro chat food',
+  'Enfance, jeunesse, éducation':'baby child youth school meal book research',
+  'Santé':'health brain pharmacy vaccine',
+  'Logement et urbanisme':'home bed urban bulb',
+  'Emploi et économie':'briefcase factory shop farm tourism',
+  'Mobilité':'car bus bike road',
+  'Environnement':'leaf tree water waste paw sea risk',
+  'Sécurité et justice':'police shield fire alert scale mediation',
+  'Culture, sport, numérique':'culture music monument sport laptop globe phone',
+  'Divers':'star pin'
+};
+const norm = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+
+// Pictos de l'interface
+const UI_IC = {
+  compass:['',C(12,12,9.5),'M15.500 8.500 13.500 13.500 8.500 15.500 10.500 10.500z'],
+  tag:['','M3 3h8l10 10-8 8L3 11z','M7.500 7.500h.01'],
+  building:['','M5 3h10v18H5z','M15 10h5v11M3 21h19M8 7h.01M12 7h.01M8 11h.01M12 11h.01M9 21v-5h2v5'],
+  list:['','M5 4h14v17H5z','M9 2h6v4H9zM9 11h7M9 16h5'],
+  search:['',C(10.5,10.5,6.5),'M15.500 15.500 21 21'],
+  dice:['','M4 4h16v16H4z','M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01'],
+  clip:['','','M20 11l-8.500 8.500a5 5 0 0 1-7-7L13 4a3.300 3.300 0 0 1 5 5l-8.500 8.500a1.700 1.700 0 0 1-2.500-2.500L15 7'],
+  gear:['',C(12,12,3),C(12,12,7)+'M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2'],
+  refresh:['','','M20 12a8 8 0 1 1-2.500-6M20 3v5h-5'],
+  plus:['','','M12 5v14M5 12h14'],
+  x:['','','M6 6l12 12M18 6 6 18'],
+  back:['','','M20 12H4M10 6l-6 6 6 6'],
+  down:['','','M6 9l6 6 6-6'],
+  right:['','','M9 6l6 6-6 6'],
+  download:['','','M12 3v12M7 10l5 5 5-5M4 21h16'],
+  link:['','','M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1'],
+  mail:['','M3 5h18v14H3z','M3 6l9 7 9-7'],
+  user:['',C(12,8,4),'M4 21a8 8 0 0 1 16 0'],
+  clock:['',C(12,12,9),'M12 7v5l3 3'],
+  edit:['','M4 16 16 4l4 4L8 20H4z','M13 7l4 4'],
+  trash:['','M6 7h12l-1 14H7z','M3 7h18M9 7V4h6v3M10 11v6M14 11v6'],
+  check:['',C(12,12,9),'M8 12l3 3 5-6'],
+  map:['','M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z','M9 3v15M15 6v15'],
+  image:['','M3 4h18v16H3z','M3 17l5-5 5 5 3-3 5 5M15.500 8.500h.01'],
+  spark:['','M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z',''],
+  save:['','M4 4h13l3 3v13H4z','M8 4v5h7V4M8 20v-6h8v6']
+};
+const ALL_IC = {...UI_IC, ...THEMES_IC};
+const svg = n => { const [,a,b] = ALL_IC[n] || ALL_IC.pin;
+  return `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${a?`<path class="bg" d="${a}"/>`:''}${b?`<path d="${b}"/>`:''}</svg>`; };
+// Anciens émojis déjà saisis dans Grist : convertis à l'affichage
+const EMOJI = {'🏠':'home','🏡':'home','💼':'briefcase','💶':'euro','💰':'euro','❤':'heart','🏥':'health','🩺':'health','⚕':'health','👪':'family','👨‍👩‍👧':'family','👨‍👩‍👧‍👦':'family','👶':'child','🧒':'child','👵':'elder','👴':'elder','🧓':'elder','♿':'access','🎓':'school','📚':'book','📖':'book','🍎':'food','🍽':'food','🥕':'food','🚗':'car','🚌':'bus','⚖':'scale','🛡':'shield','🌍':'globe','🌐':'globe','💬':'chat','🤝':'hand','👥':'people','🧠':'brain','💡':'bulb','⚡':'bulb','🌱':'leaf','🌿':'leaf','📞':'phone','💻':'laptop','📄':'doc','📝':'doc','⚽':'sport','🎭':'culture','🛏':'bed','🚨':'alert','⚠':'alert','⭐':'star','📌':'pin'};
+// Valeur de la colonne Icone : "svg:clé" ; à défaut émoji connu ; sinon le texte est affiché tel quel
+const iconKey = v => { v = String(v||'').trim(); return v.startsWith('svg:') ? v.slice(4) : EMOJI[v.replace(/\uFE0F/g,'')]; };
+const ico = v => { const k = iconKey(v); return k ? svg(k) : (v ? esc(v) : svg('pin')); };
+
 const SCHEMA = {
   themes: {table:'Themes', f:[
     ['Nom','text','Nom'],
-    ['Icone','text','Emoji (ex : 🏠)'],
+    ['Icone','icon','Picto'],
     ['Couleur','color','Couleur'],
     ['Description','area','Description']]},
   partenaires: {table:'Partenaires', f:[
@@ -180,7 +327,7 @@ async function load(){
     D.partenaires = rows(p).sort((a,b)=>(a.Nom||'').localeCompare(b.Nom||''));
     D.dispositifs = rows(d).sort((a,b)=>(a.Nom||'').localeCompare(b.Nom||''));
     try{
-      if(!docsReady){ await ensureTable('Documents', DOC_COLS); docsReady = true; }
+      if(!docsReady){ try{ await ensureTable('Documents', DOC_COLS); docsReady = true; }catch(e){ console.warn('Structure Documents non mise à jour', e); } }
       D.documents = rows(await grist.docApi.fetchTable('Documents')).sort((a,b)=>(a.Nom||'').localeCompare(b.Nom||''));
       await loadAtt();
     }catch(e){ D.documents = []; console.warn('Documents indisponibles', e); }
@@ -191,19 +338,19 @@ async function load(){
     }catch(e){ D.parametres = []; FORM_URL = OPT_URL; console.warn('Table Parametres indisponible', e); }
     render();
   }catch(e){
-    $('#main').innerHTML = `<p class="empty">⚠️ Impossible de lire les tables Themes, Partenaires, Dispositifs.<br>Vérifie leurs noms et l'accès « Accès complet au document ».<br><small>${esc(e.message)}</small></p>`;
+    $('#main').innerHTML = `<p class="empty">${svg('alert')} Impossible de lire les tables Themes, Partenaires, Dispositifs.<br>Vérifie leurs noms et l'accès « Accès complet au document ».<br><small>${esc(e.message)}</small></p>`;
   }
 }
 
 // ---------- Rendu ----------
 const tag = (t,link) => link
-  ? `<button class="chip" style="--c:${col(t)}" data-a="theme" data-i="${t.id}">${esc(t.Icone||'')} ${esc(t.Nom)}</button>`
-  : `<span class="chip" style="--c:${col(t)}">${esc(t.Icone||'')} ${esc(t.Nom)}</span>`;
+  ? `<button class="chip" style="--c:${col(t)}" data-a="theme" data-i="${t.id}">${ico(t.Icone)} ${esc(t.Nom)}</button>`
+  : `<span class="chip" style="--c:${col(t)}">${ico(t.Icone)} ${esc(t.Nom)}</span>`;
 const refChip = (type,r) => `<button class="chip o" data-a="open" data-t="${type}" data-i="${r.id}">${esc(r.Nom)}</button>`;
-const empty = () => `<p class="empty">🔍 Rien ici pour l'instant…${CONSULT?'':'<br>Utilise le bouton « ＋ Ajouter ».'}</p>`;
+const empty = () => `<p class="empty">${svg('search')} Rien ici pour l'instant…${CONSULT?'':'<br>Utilise le bouton « Ajouter ».'}</p>`;
 
 // ---------- Documents ----------
-const DOC_COLS = [['Nom','Text'],['Description','Text'],['Partenaire','Ref:Partenaires'],['Dispositif','Ref:Dispositifs'],['Fichier','Attachments'],['Lien','Text']];
+const DOC_COLS = [['Nom','Text'],['Description','Text'],['Partenaire','Ref:Partenaires'],['Dispositif','Ref:Dispositifs'],['Fichier','Attachments'],['Lien','Text'],['DateAjout','Date']];
 const PARAM_COLS = [['Cle','Text'],['Valeur','Text']];
 async function ensureTable(name, cols){   // crée la table / ajoute les colonnes manquantes (rien d'autre n'est modifié)
   const info = ([id,type]) => ({type, label:id, isFormula:false});
@@ -219,7 +366,7 @@ async function ensureTable(name, cols){   // crée la table / ajoute les colonne
 async function loadAtt(){               // noms de fichiers ; en cas d'échec, les documents s'affichent quand même (nom générique)
   try{
     const c = await grist.docApi.fetchTable('_grist_Attachments');
-    ATT = {}; (c.id||[]).forEach((id,i) => ATT[id] = {name:c.fileName[i]});
+    ATT = {}; (c.id||[]).forEach((id,i) => ATT[id] = {name:c.fileName[i], time:c.timeUploaded?.[i]});
   }catch(e){ console.warn('Noms de fichiers indisponibles', e); }
 }
 // Le serveur Grist envoie les pièces jointes en "téléchargement forcé". Pour les formats que le navigateur sait afficher
@@ -248,14 +395,32 @@ async function dl(i, force){
   }
 }
 const safeUrl = u => { u=(u||'').trim(); if(!u) return ''; if(/^https?:\/\//i.test(u)) return u; if(/^[a-z][a-z0-9+.-]*:/i.test(u)) return ''; return 'https://'+u; };
-const fico = n => { const e = String(n||'').split('.').pop().toLowerCase();
-  return e==='pdf'?'📕' : /^(docx?|odt|rtf)$/.test(e)?'📘' : /^(xlsx?|ods|csv)$/.test(e)?'📗' : /^(pptx?|odp)$/.test(e)?'📙' : /^(png|jpe?g|gif|webp)$/.test(e)?'🖼️' : '📎'; };
-function docsBlock(docs){
-  if(!docs.length) return '';
-  return `<div class="dcs"><h3>📎 Documents (${docs.length})</h3>${docs.map(d => {
-    const fs = L(d.Fichier), u = safeUrl(d.Lien);
-    return `<div class="dc"><b>${esc(d.Nom||'Document')}</b>${d.Description?`<div class="mu" style="font-size:13px">${esc(d.Description)}</div>`:''}
-      <div class="chips">${fs.map(i => { const n = ATT[i]?.name || 'fichier'; return `<button class="chip o" data-a="dl" data-i="${i}" title="Ouvrir">${fico(n)} ${esc(n)}</button><button class="chip o" data-a="dl" data-i="${i}" data-force="1" title="Télécharger">⬇</button>`; }).join('')}${u?`<a class="chip o" href="${esc(u)}" target="_blank" rel="noopener">🔗 Ouvrir le lien</a>`:''}</div></div>`;
+// Étiquette de format : [libellé, couleur, extensions]
+const FORMATS = [['PDF','#c92a2a',/^pdf$/],['Word','#1c5fc4',/^(docx?|odt|rtf)$/],['Excel','#1e7a3c',/^(xlsx?|xlsm|ods|csv)$/],
+  ['PPT','#c2410c',/^(pptx?|odp)$/],['Image','#7048e8',/^(png|jpe?g|gif|webp|svg|bmp|tiff?)$/],['Texte','#5c6178',/^txt$/],['ZIP','#8a6d00',/^(zip|7z|rar)$/]];
+const badge = (lib,c) => `<span class="fmt" style="background:${c}">${esc(lib)}</span>`;
+const fico = n => { const e = String(n||'').includes('.') ? String(n).split('.').pop().toLowerCase() : '';
+  const f = FORMATS.find(x => x[2].test(e));
+  return f ? badge(f[0],f[1]) : badge(e.slice(0,4).toUpperCase() || 'Fichier', '#5c6178'); };
+// Date d'ajout : colonne DateAjout, sinon date de dépôt du premier fichier
+const enSecondes = t => t > 1e11 ? t/1000 : t;      // Grist peut fournir des millisecondes
+const docTime = d => enSecondes(d.DateAjout || Math.min(...L(d.Fichier).map(i => ATT[i]?.time).filter(Boolean), Infinity));
+const moisAn = d => { const t = docTime(d); return Number.isFinite(t) ? new Date(t*1000).toLocaleDateString('fr-FR',{month:'long',year:'numeric',timeZone:'UTC'}) : ''; };
+function docsBlock(docs, key, rid){
+  if(!docs.length && CONSULT) return '';
+  const btn = (attrs,ic,titre) => `<button class="ib" ${attrs} title="${esc(titre)}" aria-label="${esc(titre)}">${svg(ic)}</button>`;
+  return `<div class="dcs"><h3>${svg('clip')} Documents (${docs.length}) ${CONSULT?'':`<button class="btn" data-a="docnew" data-k="${key}" data-i="${rid}">${svg('plus')} Ajouter</button>`}</h3>${docs.map(d => {
+    const fs = L(d.Fichier), u = safeUrl(d.Lien), nom = esc(d.Nom||'Document');
+    const fn = i => ATT[i]?.name || 'fichier';
+    // le nom ouvre le premier fichier, à défaut le lien
+    const titre = fs.length ? `<button class="nom" data-a="dl" data-i="${fs[0]}" title="${esc(d.Description||fn(fs[0]))}">${fico(fn(fs[0]))} ${nom}</button>`
+      : u ? `<a class="nom" href="${esc(u)}" target="_blank" rel="noopener" title="${esc(d.Description||d.Lien)}">${badge('Lien','#0b7285')} ${nom}</a>`
+      : `<span class="nom">${nom}</span>`;
+    return `<div class="dc">${titre}<span class="dt">${moisAn(d)}</span>
+      ${fs.slice(1).map(i => `<button class="ib" data-a="dl" data-i="${i}" title="${esc('Ouvrir '+fn(i))}">${fico(fn(i))}</button>`).join('')}
+      ${fs.map(i => btn(`data-a="dl" data-i="${i}" data-force="1"`, 'download', 'Télécharger '+fn(i))).join('')}
+      ${u&&fs.length?`<a class="ib" href="${esc(u)}" target="_blank" rel="noopener" title="Ouvrir le lien" aria-label="Ouvrir le lien">${svg('link')}</a>`:''}
+      ${CONSULT?'':btn(`data-a="docedit" data-i="${d.id}"`,'edit','Modifier') + btn(`data-a="docdel" data-i="${d.id}"`,'trash','Supprimer')}</div>`;
   }).join('')}</div>`;
 }
 
@@ -266,31 +431,31 @@ function partBody(p){
   const ds = dispOfPart(p);
   const loc = [p.Adresse, [p.CodePostal,p.Commune].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   return `<div class="pb">
-    <div>${ln('📍',esc(loc))}
-      ${ln('📞',p.Telephone?`<a href="tel:${esc(String(p.Telephone).replace(/\s/g,''))}">${esc(p.Telephone)}</a>`:'')}
-      ${ln('✉️',p.Email?`<a href="mailto:${esc(p.Email)}">${esc(p.Email)}</a>`:'')}
-      ${ln('🌐',site?`<a href="${esc(site)}" target="_blank" rel="noopener">${esc(p.SiteWeb)}</a>`:'')}
-      ${ln('👤',esc(p.Contact))}</div>
-    <div>${ln('🕒',esc(p.Horaires))}${p.Notes?`<div class="ln mu">${esc(p.Notes)}</div>`:''}</div></div>
+    <div>${ln(svg('pin'),esc(loc))}
+      ${ln(svg('phone'),p.Telephone?`<a href="tel:${esc(String(p.Telephone).replace(/\s/g,''))}">${esc(p.Telephone)}</a>`:'')}
+      ${ln(svg('mail'),p.Email?`<a href="mailto:${esc(p.Email)}">${esc(p.Email)}</a>`:'')}
+      ${ln(svg('globe'),site?`<a href="${esc(site)}" target="_blank" rel="noopener">${esc(p.SiteWeb)}</a>`:'')}
+      ${ln(svg('user'),esc(p.Contact))}</div>
+    <div>${ln(svg('clock'),esc(p.Horaires))}${p.Notes?`<div class="ln mu">${esc(p.Notes)}</div>`:''}</div></div>
     ${ts.length?`<div class="chips">${ts.map(t=>tag(t,1)).join('')}</div>`:''}
-    <div class="sub">📋 Dispositifs liés</div><div class="chips">${ds.length?ds.map(d=>refChip('dispositifs',d)).join(''):'<em>Aucun</em>'}</div>
-    ${docsBlock(D.documents.filter(x => x.Partenaire===p.id))}
-    ${CONSULT?'':`<div class="bar" style="margin-top:14px"><button class="btn" data-a="edit" data-t="partenaires" data-i="${p.id}">✏️ Modifier</button><button class="btn d" data-a="del" data-t="partenaires" data-i="${p.id}">🗑️</button></div>`}`;
+    <div class="sub">${svg('list')} Dispositifs liés</div><div class="chips">${ds.length?ds.map(d=>refChip('dispositifs',d)).join(''):'<em>Aucun</em>'}</div>
+    ${docsBlock(D.documents.filter(x => x.Partenaire===p.id),'Partenaire',p.id)}
+    ${CONSULT?'':`<div class="bar" style="margin-top:14px"><button class="btn" data-a="edit" data-t="partenaires" data-i="${p.id}">${svg('edit')} Modifier</button><button class="btn d" data-a="del" data-t="partenaires" data-i="${p.id}">${svg('trash')}</button></div>`}`;
 }
 function cardP(p){
   const all = themesOfPart(p).map(i=>get('themes',i)).filter(Boolean);
   const c = all[0] ? col(all[0]) : '#5b5bd6';
   if(S.openP===p.id)       // fiche dépliée : l'en-tête sert à replier, le contenu reste sélectionnable
     return `<div class="card open" data-oid="p${p.id}" style="--c:${c}"><div class="hd" data-a="toggle" data-i="${p.id}" title="Replier">
-      <h3>🏢 ${esc(p.Nom)} <span class="chev">▾</span></h3><p>${esc([p.Type,p.Commune].filter(Boolean).join(' · '))}</p></div>${partBody(p)}</div>`;
+      <h3>${svg('building')} ${esc(p.Nom)} <span class="chev">${svg('down')}</span></h3><p>${esc([p.Type,p.Commune].filter(Boolean).join(' · '))}</p></div>${partBody(p)}</div>`;
   // fiche repliée : nom, commune, accès rapides ; documents et thèmes en discret
   const nd = D.documents.filter(x => x.Partenaire===p.id).length, site = safeUrl(p.SiteWeb);
   const qa = (h,ico,l,ext) => `<a class="qa" href="${esc(h)}"${ext?' target="_blank" rel="noopener"':''}>${ico} ${l}</a>`;
   return `<div class="card" style="--c:${c}" data-a="toggle" data-i="${p.id}">
-    <h3>🏢 ${esc(p.Nom)} <span class="chev">${nd?`<span class="dn" title="${nd} document${nd>1?'s':''}">📎${nd}</span>`:''}▸</span></h3>
+    <h3>${svg('building')} ${esc(p.Nom)} <span class="chev">${nd?`<span class="dn" title="${nd} document${nd>1?'s':''}">${svg('clip')}${nd}</span>`:''}${svg('right')}</span></h3>
     ${p.Commune?`<p>${esc(p.Commune)}</p>`:''}
-    <div class="qas">${p.Telephone?qa('tel:'+String(p.Telephone).replace(/\s/g,''),'📞',esc(p.Telephone)):''}${p.Email?qa('mailto:'+p.Email,'✉️','Mail'):''}${site?qa(site,'🌐','Site',1):''}</div>
-    ${all.length?`<div class="tis">${all.map(t=>`<span title="${esc(t.Nom)}">${esc(t.Icone||'🏷️')}</span>`).join('')}</div>`:''}</div>`;
+    <div class="qas">${p.Telephone?qa('tel:'+String(p.Telephone).replace(/\s/g,''),svg('phone'),esc(p.Telephone)):''}${p.Email?qa('mailto:'+p.Email,svg('mail'),'Mail'):''}${site?qa(site,svg('globe'),'Site',1):''}</div>
+    ${all.length?`<div class="tis">${all.map(t=>`<span style="color:${col(t)}" title="${esc(t.Nom)}">${ico(t.Icone)}</span>`).join('')}</div>`:''}</div>`;
 }
 function dispBody(d){
   const fld = (lab,v) => v ? `<div class="ln"><b>${lab}</b><br>${esc(v)}</div>` : '';
@@ -298,12 +463,12 @@ function dispBody(d){
   const ts = L(d.Themes).map(i=>get('themes',i)).filter(Boolean);
   const ps = L(d.Partenaires).map(i=>get('partenaires',i)).filter(Boolean);
   return `${d.Description?`<div class="ln">${esc(d.Description)}</div>`:''}
-    <div class="pb">${fld('👥 Public concerné',d.Public)}${fld("✅ Conditions d'accès",d.Conditions)}${fld('🧭 Démarche',d.Demarche)}${fld('📄 Pièces à fournir',d.Pieces)}${fld('💶 Coût / financement',d.Cout)}${fld('🗺️ Territoire',d.Zone)}</div>
-    ${u?`<div class="ln">🔗 <a href="${esc(u)}" target="_blank" rel="noopener">${esc(d.Lien)}</a></div>`:''}
+    <div class="pb">${fld(svg('people')+' Public concerné',d.Public)}${fld(svg('check')+" Conditions d'accès",d.Conditions)}${fld(svg('compass')+' Démarche',d.Demarche)}${fld(svg('doc')+' Pièces à fournir',d.Pieces)}${fld(svg('euro')+' Coût / financement',d.Cout)}${fld(svg('map')+' Territoire',d.Zone)}</div>
+    ${u?`<div class="ln">${svg('link')} <a href="${esc(u)}" target="_blank" rel="noopener">${esc(d.Lien)}</a></div>`:''}
     ${ts.length?`<div class="chips">${ts.map(t=>tag(t,1)).join('')}</div>`:''}
-    ${ps.length?`<div class="sub">🏢 Partenaires</div><div class="chips">${ps.map(x=>refChip('partenaires',x)).join('')}</div>`:''}
-    ${docsBlock(D.documents.filter(x => x.Dispositif===d.id))}
-    ${CONSULT?'':`<div class="bar" style="margin-top:14px"><button class="btn" data-a="edit" data-t="dispositifs" data-i="${d.id}">✏️ Modifier</button><button class="btn d" data-a="del" data-t="dispositifs" data-i="${d.id}">🗑️</button></div>`}`;
+    ${ps.length?`<div class="sub">${svg('building')} Partenaires</div><div class="chips">${ps.map(x=>refChip('partenaires',x)).join('')}</div>`:''}
+    ${docsBlock(D.documents.filter(x => x.Dispositif===d.id),'Dispositif',d.id)}
+    ${CONSULT?'':`<div class="bar" style="margin-top:14px"><button class="btn" data-a="edit" data-t="dispositifs" data-i="${d.id}">${svg('edit')} Modifier</button><button class="btn d" data-a="del" data-t="dispositifs" data-i="${d.id}">${svg('trash')}</button></div>`}`;
 }
 function cardD(d){
   const all = L(d.Themes).map(i=>get('themes',i)).filter(Boolean);
@@ -311,19 +476,19 @@ function cardD(d){
   const st = d.Statut || 'Actif';
   if(S.openD===d.id)
     return `<div class="card open" data-oid="d${d.id}" style="--c:${c}"><div class="hd" data-a="toggle" data-k="d" data-i="${d.id}" title="Replier">
-      <h3>📋 ${esc(d.Nom)} <span class="badge ${st==='Actif'?'':'x'}">${esc(st)}</span> <span class="chev">▾</span></h3></div>${dispBody(d)}</div>`;
+      <h3>${svg('list')} ${esc(d.Nom)} <span class="badge ${st==='Actif'?'':'x'}">${esc(st)}</span> <span class="chev">${svg('down')}</span></h3></div>${dispBody(d)}</div>`;
   // fiche repliée : nom, statut (seulement s'il n'est pas « Actif »), résumé, lien ; documents et thèmes en discret
   const nd = D.documents.filter(x => x.Dispositif===d.id).length, u = safeUrl(d.Lien);
   return `<div class="card" style="--c:${c}" data-a="toggle" data-k="d" data-i="${d.id}">
-    <h3>📋 ${esc(d.Nom)} ${st!=='Actif'?`<span class="badge x">${esc(st)}</span>`:''}<span class="chev">${nd?`<span class="dn" title="${nd} document${nd>1?'s':''}">📎${nd}</span>`:''}▸</span></h3>
+    <h3>${svg('list')} ${esc(d.Nom)} ${st!=='Actif'?`<span class="badge x">${esc(st)}</span>`:''}<span class="chev">${nd?`<span class="dn" title="${nd} document${nd>1?'s':''}">${svg('clip')}${nd}</span>`:''}${svg('right')}</span></h3>
     ${d.Description?`<p class="clamp">${esc(d.Description)}</p>`:''}
-    ${u?`<div class="qas"><a class="qa" href="${esc(u)}" target="_blank" rel="noopener">🔗 Lien</a></div>`:''}
-    ${all.length?`<div class="tis">${all.map(t=>`<span title="${esc(t.Nom)}">${esc(t.Icone||'🏷️')}</span>`).join('')}</div>`:''}</div>`;
+    ${u?`<div class="qas"><a class="qa" href="${esc(u)}" target="_blank" rel="noopener">${svg('link')} Lien</a></div>`:''}
+    ${all.length?`<div class="tis">${all.map(t=>`<span style="color:${col(t)}" title="${esc(t.Nom)}">${ico(t.Icone)}</span>`).join('')}</div>`:''}</div>`;
 }
 
 function tiles(){
   const ts = D.themes.filter(t => match(t,['Nom','Description']));
-  const stats = `<p class="stats">📋 ${D.dispositifs.length} dispositifs · 🏢 ${D.partenaires.length} partenaires · 🏷️ ${D.themes.length} thèmes — par où veux-tu commencer ?</p>`;
+  const stats = `<p class="stats">${svg('list')} ${D.dispositifs.length} dispositifs · ${svg('building')} ${D.partenaires.length} partenaires · ${svg('tag')} ${D.themes.length} thèmes — par où veux-tu commencer ?</p>`;
   if(!ts.length) return stats + empty();
   const n = ts.length, R = 37;
   const d = Math.max(11, Math.min(20, Math.floor(R*2*Math.PI/n*.92)));
@@ -334,10 +499,10 @@ function tiles(){
     const nd = dispOfTheme(t.id).length, np = partOfTheme(t.id).length;
     return `<div class="arw" style="--c:${c};--i:${i};--rot:${a*180/Math.PI+90}deg;left:${ax}%;top:${ay}%"></div>
     <div class="nd" style="--c:${c};--i:${i};left:${x}%;top:${y}%;width:${d}%" data-a="theme" data-i="${t.id}" title="${esc(t.Description||'')} (${nd} dispositifs · ${np} partenaires)">
-      <div class="bub">${CONSULT?'':`<button class="ed" title="Modifier" data-a="edit" data-t="themes" data-i="${t.id}">✏️</button>`}
-        <span class="ico">${esc(t.Icone||'📌')}</span><span class="nm">${esc(t.Nom)}</span><span class="bdg">${nd}</span></div></div>`;
+      <div class="bub">${CONSULT?'':`<button class="ed" title="Modifier" data-a="edit" data-t="themes" data-i="${t.id}">${svg('edit')}</button>`}
+        <span class="ico">${ico(t.Icone)}</span><span class="nm">${esc(t.Nom)}</span><span class="bdg">${nd}</span></div></div>`;
   }).join('');
-  return stats + `<div class="wheel">${nodes}<div class="hub" data-a="rand" title="Surprends-moi 🎲"><span>🧭</span><b>QUID</b></div></div>`;
+  return stats + `<div class="wheel">${nodes}<div class="hub" data-a="rand" title="Surprends-moi"><span>${svg('compass')}</span><b>QUID</b></div></div>`;
 }
 
 function themePage(){
@@ -345,15 +510,15 @@ function themePage(){
   if(!t){ S.theme=null; return tiles(); }
   const ds = dispOfTheme(t.id).filter(d => match(d,['Nom','Description','Public']));
   const ps = partOfTheme(t.id).filter(p => match(p,['Nom','Type','Commune']));
-  return `<div class="bar"><button class="btn" data-a="back">← Tous les thèmes</button>
-    ${CONSULT?'':`<button class="btn" data-a="edit" data-t="themes" data-i="${t.id}">✏️ Modifier ce thème</button><button class="btn d" data-a="del" data-t="themes" data-i="${t.id}">🗑️</button>`}</div>
-    <h2 style="color:${col(t)}">${esc(t.Icone||'')} ${esc(t.Nom)}</h2><p>${esc(t.Description)}</p>
-    <h3>📋 Dispositifs (${ds.length})</h3>${ds.length?`<div class="grid">${ds.map(cardD).join('')}</div>`:empty()}
-    <h3>🏢 Partenaires (${ps.length})</h3>${ps.length?`<div class="grid">${ps.map(cardP).join('')}</div>`:empty()}`;
+  return `<div class="bar"><button class="btn" data-a="back">${svg('back')} Tous les thèmes</button>
+    ${CONSULT?'':`<button class="btn" data-a="edit" data-t="themes" data-i="${t.id}">${svg('edit')} Modifier ce thème</button><button class="btn d" data-a="del" data-t="themes" data-i="${t.id}">${svg('trash')}</button>`}</div>
+    <h2 style="color:${col(t)}">${ico(t.Icone)} ${esc(t.Nom)}</h2><p>${esc(t.Description)}</p>
+    <h3>${svg('list')} Dispositifs (${ds.length})</h3>${ds.length?`<div class="grid">${ds.map(cardD).join('')}</div>`:empty()}
+    <h3>${svg('building')} Partenaires (${ps.length})</h3>${ps.length?`<div class="grid">${ps.map(cardP).join('')}</div>`:empty()}`;
 }
 
 function listView(type){
-  const bar = `<div class="chips">${D.themes.map(t => `<button class="chip o ${S.theme===t.id?'sel':''}" data-a="filter" data-i="${t.id}">${esc(t.Icone||'')} ${esc(t.Nom)}</button>`).join('')}</div>`;
+  const bar = `<div class="chips">${D.themes.map(t => `<button class="chip o ${S.theme===t.id?'sel':''}" data-a="filter" data-i="${t.id}">${ico(t.Icone)} ${esc(t.Nom)}</button>`).join('')}</div>`;
   let rs = D[type];
   if(S.theme) rs = rs.filter(r => type==='partenaires' ? themesOfPart(r).includes(S.theme) : L(r.Themes).includes(S.theme));
   rs = rs.filter(r => match(r, type==='partenaires' ? ['Nom','Type','Commune','Adresse'] : ['Nom','Description','Public']));
@@ -387,12 +552,12 @@ function detailHtml(){
     const ds = dispOfPart(r);
     return `<div class="info"><span>Dispositifs liés</span><div class="chips">${ds.length?ds.map(d=>refChip('dispositifs',d)).join(''):'<em>Aucun</em>'}</div></div>`;
   })() : '';
-  const docs = type==='partenaires' ? docsBlock(D.documents.filter(x => x.Partenaire===r.id))
-             : type==='dispositifs' ? docsBlock(D.documents.filter(x => x.Dispositif===r.id)) : '';
+  const docs = type==='partenaires' ? docsBlock(D.documents.filter(x => x.Partenaire===r.id),'Partenaire',r.id)
+             : type==='dispositifs' ? docsBlock(D.documents.filter(x => x.Dispositif===r.id),'Dispositif',r.id) : '';
   return `<div class="ov" data-a="close"><div class="pan">
-    <div class="bar"><button class="btn" data-a="close">✕ Fermer</button>
-    ${CONSULT?'':'<button class="btn p" data-a="edit">✏️ Modifier</button><button class="btn d" data-a="del">🗑️</button>'}</div>
-    <h2>${type==='partenaires'?'🏢':'📋'} ${esc(r.Nom)}</h2>${rowsHtml}${extra}${docs}</div></div>`;
+    <div class="bar"><button class="btn" data-a="close">${svg('x')} Fermer</button>
+    ${CONSULT?'':`<button class="btn p" data-a="edit">${svg('edit')} Modifier</button><button class="btn d" data-a="del">${svg('trash')}</button>`}</div>
+    <h2>${svg(type==='partenaires'?'building':'list')} ${esc(r.Nom)}</h2>${rowsHtml}${extra}${docs}</div></div>`;
 }
 
 function formHtml(){
@@ -400,7 +565,13 @@ function formHtml(){
   const fields = SCHEMA[type].f.map(([k,kind,lab,x]) => {
     const v = r[k] ?? '';
     if(kind==='refs')
-      return `<label>${lab}</label><div class="chips">${D[x].map(o => `<button type="button" class="chip o ${sel[k].has(o.id)?'sel':''}" data-a="tog" data-k="${k}" data-i="${o.id}">${esc(x==='themes'?((o.Icone||'')+' '+o.Nom):o.Nom)}</button>`).join('')||'<em>Aucun élément à relier</em>'}</div>`;
+      return `<label>${lab}</label><div class="chips">${D[x].map(o => `<button type="button" class="chip o ${sel[k].has(o.id)?'sel':''}" data-a="tog" data-k="${k}" data-i="${o.id}">${x==='themes'?ico(o.Icone)+' '+esc(o.Nom):esc(o.Nom)}</button>`).join('')||'<em>Aucun élément à relier</em>'}</div>`;
+    if(kind==='icon'){
+      const cur = iconKey(v) || (v ? '' : 'pin');
+      return `<label>${lab}</label><input type="hidden" id="f_${k}" value="${esc(v || 'svg:pin')}">
+      <input type="search" id="pkq" placeholder="Chercher un picto (ex : eau, école)" aria-label="Chercher un picto">
+      <div class="pkbox">${Object.entries(GROUPES).map(([g,keys]) => `<div class="pkg"><div class="sub">${g}</div><div class="picker">${keys.split(' ').map(n => { const nom = THEMES_IC[n][0]; return `<button type="button" class="pk ${n===cur?'sel':''}" data-a="pick" data-k="${k}" data-v="${n}" data-s="${norm(nom+' '+g)}" title="${nom}" aria-label="${nom}" aria-pressed="${n===cur}">${svg(n)}</button>`; }).join('')}</div></div>`).join('')}</div>`;
+    }
     if(kind==='area')  return `<label>${lab}</label><textarea id="f_${k}" rows="3">${esc(v)}</textarea>`;
     if(kind==='select'){
       const opts = [...new Set(['', ...x, v])];
@@ -409,8 +580,56 @@ function formHtml(){
     if(kind==='color') return `<label>${lab}</label><input type="color" id="f_${k}" value="${/^#[0-9a-f]{6}$/i.test(v)?v:'#5b5bd6'}">`;
     return `<label>${lab}</label><input type="${kind}" id="f_${k}" value="${esc(v)}">`;
   }).join('');
-  return `<div class="ov"><div class="pan"><h2>${id?'✏️ Modifier':'✨ Nouveau'} ${type==='themes'?'thème':type==='partenaires'?'partenaire':'dispositif'}</h2>${fields}
-    <div class="bar" style="margin-top:20px"><button class="btn" data-a="cancel">Annuler</button><button class="btn p" data-a="save">💾 Enregistrer</button></div></div></div>`;
+  return `<div class="ov"><div class="pan"><h2>${id?svg('edit')+' Modifier':svg('spark')+' Nouveau'} ${type==='themes'?'thème':type==='partenaires'?'partenaire':'dispositif'}</h2>${fields}
+    <div class="bar" style="margin-top:20px"><button class="btn" data-a="cancel">Annuler</button><button class="btn p" data-a="save">${svg('save')} Enregistrer</button></div></div></div>`;
+}
+
+// ---------- Formulaire document ----------
+const moisVal = d => { const t = docTime(d); return Number.isFinite(t) ? new Date(t*1000).toISOString().slice(0,7) : ''; };
+function docFormHtml(){
+  const {id} = S.form, d = get('documents',id);
+  const sel = (k,lab,list) => `<label>${lab}</label><select id="d_${k}"><option value="0">(aucun)</option>${list.map(o => `<option value="${o.id}" ${o.id===d[k]?'selected':''}>${esc(o.Nom)}</option>`).join('')}</select>`;
+  const files = L(d.Fichier);
+  return `<div class="ov"><div class="pan"><h2>${svg('edit')} Modifier le document</h2>
+    <label>Nom</label><input id="d_Nom" value="${esc(d.Nom||'')}">
+    <label>Description</label><textarea id="d_Description" rows="3">${esc(d.Description||'')}</textarea>
+    ${sel('Partenaire','Partenaire',D.partenaires)}${sel('Dispositif','Dispositif',D.dispositifs)}
+    ${files.length?`<label>Fichiers actuels (cocher pour retirer)</label>${files.map(i => `<label class="rm"><input type="checkbox" value="${i}"> ${esc(ATT[i]?.name||'fichier')}</label>`).join('')}`:''}
+    <label>Lien</label><input type="url" id="d_Lien" value="${esc(d.Lien||'')}">
+    <label>Date d'ajout (AAAA-MM)</label><input type="month" id="d_mois" value="${moisVal(d)}">
+    <div class="bar" style="margin-top:20px"><button class="btn" data-a="cancel">Annuler</button><button class="btn p" data-a="docsave">${svg('save')} Enregistrer</button></div></div></div>`;
+}
+// Adresse du formulaire Grist, pré-remplie (champs avec « Accepter la valeur depuis l'URL »)
+function formLink(pre){
+  try{
+    const u = new URL(FORM_URL);
+    for(const [k,type] of [['Partenaire','partenaires'],['Dispositif','dispositifs']])
+      if(pre[k]) u.searchParams.set(k, get(type,pre[k]).Nom);
+    return u.href;
+  }catch(e){ return ''; }
+}
+async function saveDoc(btn){
+  const {id} = S.form, old = get('documents',id);
+  const v = k => $('#d_'+k).value.trim();
+  const removed = [...document.querySelectorAll('.rm input:checked')].map(x => +x.value);
+  const kept = L(old.Fichier).filter(i => !removed.includes(i));
+  const f = {Nom: v('Nom'), Description: v('Description'), Partenaire: +v('Partenaire'), Dispositif: +v('Dispositif'), Lien: v('Lien')};
+  if(!f.Nom) return toast('Le nom est obligatoire');
+  if(!kept.length && !f.Lien) return toast('Ajoute un fichier ou un lien');
+  const m = v('mois');
+  if(m && !/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) return toast('Date attendue au format AAAA-MM');
+  if(m !== moisVal(old)) f.DateAjout = m ? Date.parse(m+'-01T00:00:00Z')/1000 : null;
+  btn.disabled = true;                 // évite un double envoi
+  try{
+    f.Fichier = ['L', ...kept];
+    await grist.docApi.applyUserActions([['UpdateRecord','Documents',id,f]]);
+    S.form = null;
+    await load();
+    toast('Document enregistré');
+  }catch(e){
+    btn.disabled = false;
+    toast('Erreur : '+(e.message||e));
+  }
 }
 
 function renderOverlay(){
@@ -419,13 +638,13 @@ function renderOverlay(){
     const r = get(S.del.type, S.del.id);
     o.innerHTML = r ? `<div class="ov c"><div class="pan sm"><h3>Supprimer « ${esc(r.Nom)} » ?</h3><p>Action définitive.</p>
       <div class="bar"><button class="btn" data-a="delno">Annuler</button><button class="btn d" data-a="delok">Supprimer</button></div></div></div>` : '';
-  } else if(S.form) o.innerHTML = formHtml();
+  } else if(S.form) o.innerHTML = S.form.type==='documents' ? docFormHtml() : formHtml();
   else if(S.cfg){
-    o.innerHTML = `<div class="ov c"><div class="pan sm"><h3>⚙️ Formulaire d'ajout de document</h3>
+    o.innerHTML = `<div class="ov c"><div class="pan sm"><h3>${svg('gear')} Formulaire d'ajout de document</h3>
       <label>Adresse du formulaire Grist (lien de partage)</label>
       <input id="f_url" type="text" value="${esc(FORM_URL)}" placeholder="https://…/forms/…">
       <p class="mu" style="font-size:12px">Enregistrée dans la table « Parametres » (clé « ${FORM_KEY} »), modifiable aussi directement dans Grist. Laisser vide pour désactiver.</p>
-      <div class="bar" style="margin-top:14px"><button class="btn" data-a="cfgno">Annuler</button><button class="btn p" data-a="cfgsave">💾 Enregistrer</button></div></div></div>`;
+      <div class="bar" style="margin-top:14px"><button class="btn" data-a="cfgno">Annuler</button><button class="btn p" data-a="cfgsave">${svg('save')} Enregistrer</button></div></div></div>`;
   }
   else if(S.detail) o.innerHTML = detailHtml();
   else o.innerHTML = '';
@@ -455,9 +674,9 @@ async function save(){
 async function remove(){
   const {type,id} = S.del;
   try{
-    await grist.docApi.applyUserActions([['RemoveRecord',SCHEMA[type].table,id]]);
+    await grist.docApi.applyUserActions([['RemoveRecord',SCHEMA[type]?.table || 'Documents',id]]);
     if(type==='themes' && S.theme===id) S.theme = null;
-    S.del = null; S.detail = null;
+    S.del = null; if(type!=='documents') S.detail = null;
     await load();
     renderOverlay();
   }catch(e){ toast('Erreur : '+e.message); }
@@ -510,6 +729,15 @@ document.addEventListener('click', async e => {
     await load();
     return toast(v ? 'Adresse enregistrée' : 'Formulaire désactivé');
   }
+  if(a==='docnew'){              // ajout : formulaire Grist, fiche pré-remplie
+    const url = formLink({[el.dataset.k]: i});
+    if(!url){ S.cfg = true; return renderOverlay(); }
+    PENDING = true;
+    return void window.open(url, '_blank');
+  }
+  if(a==='docedit'){ S.form = {type:'documents', id:i}; return renderOverlay(); }
+  if(a==='docdel'){ S.del = {type:'documents', id:i}; return renderOverlay(); }
+  if(a==='docsave') return saveDoc(el);
   if(a==='add') return openForm(S.view, null);
   if(a==='edit') return openForm(el.dataset.t || S.detail.type, i ?? S.detail.id);
   if(a==='del'){ S.del = {type: el.dataset.t || S.detail.type, id: i ?? S.detail.id}; return renderOverlay(); }
@@ -517,7 +745,22 @@ document.addEventListener('click', async e => {
   if(a==='delok') return remove();
   if(a==='cancel'){ S.form=null; return renderOverlay(); }
   if(a==='save') return save();
+  if(a==='pick'){
+    $('#f_'+el.dataset.k).value = 'svg:'+el.dataset.v;
+    el.closest('.pkbox').querySelectorAll('.pk').forEach(b => { b.classList.toggle('sel', b===el); b.setAttribute('aria-pressed', b===el); });
+    return;
+  }
   if(a==='tog'){ const s=S.form.sel[el.dataset.k]; s.has(i)?s.delete(i):s.add(i); el.classList.toggle('sel'); }
+});
+document.querySelectorAll('[data-ic]').forEach(x => x.outerHTML = svg(x.dataset.ic));
+document.addEventListener('input', e => {      // filtre de la grille de pictos
+  if(e.target.id!=='pkq') return;
+  const q = norm(e.target.value.trim());
+  document.querySelectorAll('.pkg').forEach(g => {
+    let n = 0;
+    g.querySelectorAll('.pk').forEach(b => { b.hidden = !b.dataset.s.includes(q); if(!b.hidden) n++; });
+    g.hidden = !n;
+  });
 });
 $('#q').addEventListener('input', e => { S.q = e.target.value; render(); });
 if(CONSULT) ['#addb','#adddocb','#cfgb'].forEach(x => $(x).remove());
