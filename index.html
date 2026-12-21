@@ -111,6 +111,22 @@ h1 svg.i{color:var(--acc)}
 .ib{border:0;background:none;padding:3px 5px;border-radius:6px;cursor:pointer;color:var(--mut);font-size:14px;line-height:1}
 .ib:hover{background:#dcd8ff;color:var(--ink)}
 .fmt{display:inline-block;min-width:44px;margin-right:4px;padding:1px 5px;border-radius:5px;color:#fff;font-size:10px;font-weight:700;text-align:center;pointer-events:none}
+.wheel.mini{width:min(100%,400px);white-space:normal}
+.info .wheel.mini{white-space:normal}
+.mini .hub{width:26%;animation:none;cursor:default;text-align:center;padding:2%}
+.mini .hub:hover{transform:translate(-50%,-50%)}
+.mini .hub svg.i{width:7cqw;height:7cqw}
+.mini .hub b,.mini .nm{font-size:clamp(9px,3cqw,12px);letter-spacing:0;line-height:1.15;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.mini .bub .ico svg.i{width:6cqw;height:6cqw}
+.bulles{display:flex;flex-wrap:wrap;justify-content:center;gap:18px;padding:14px 0;container-type:inline-size}
+.bulles .nd{position:relative;transform:none;width:112px;height:112px}
+.bulles .bub{padding:8px}
+.bulles .bub .ico{font-size:24px}.bulles .bub .ico svg.i{width:26px;height:26px}
+.bulles .nm{font-size:12px;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+.bulles .bdg{font-size:12px}
+.mini .hub[data-a]{cursor:pointer}
+.mini .hub[data-a]:hover{transform:translate(-50%,-50%) scale(1.08)}
+#main>.wheel.mini{width:min(100%,560px)}
 </style>
 </head>
 <body>
@@ -424,39 +440,33 @@ function docsBlock(docs, key, rid){
   }).join('')}</div>`;
 }
 
-function partBody(p){
-  const ln = (ico,h) => h ? `<div class="ln">${ico} ${h}</div>` : '';
-  const site = safeUrl(p.SiteWeb);
-  const ts = themesOfPart(p).map(i=>get('themes',i)).filter(Boolean);
-  const ds = dispOfPart(p);
-  const loc = [p.Adresse, [p.CodePostal,p.Commune].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-  return `<div class="pb">
-    <div>${ln(svg('pin'),esc(loc))}
-      ${ln(svg('phone'),p.Telephone?`<a href="tel:${esc(String(p.Telephone).replace(/\s/g,''))}">${esc(p.Telephone)}</a>`:'')}
-      ${ln(svg('mail'),p.Email?`<a href="mailto:${esc(p.Email)}">${esc(p.Email)}</a>`:'')}
-      ${ln(svg('globe'),site?`<a href="${esc(site)}" target="_blank" rel="noopener">${esc(p.SiteWeb)}</a>`:'')}
-      ${ln(svg('user'),esc(p.Contact))}</div>
-    <div>${ln(svg('clock'),esc(p.Horaires))}${p.Notes?`<div class="ln mu">${esc(p.Notes)}</div>`:''}</div></div>
-    ${ts.length?`<div class="chips">${ts.map(t=>tag(t,1)).join('')}</div>`:''}
-    <div class="sub">${svg('list')} Dispositifs liés</div><div class="chips">${ds.length?ds.map(d=>refChip('dispositifs',d)).join(''):'<em>Aucun</em>'}</div>
-    ${docsBlock(D.documents.filter(x => x.Partenaire===p.id),'Partenaire',p.id)}
-    ${CONSULT?'':`<div class="bar" style="margin-top:14px"><button class="btn" data-a="edit" data-t="partenaires" data-i="${p.id}">${svg('edit')} Modifier</button><button class="btn d" data-a="del" data-t="partenaires" data-i="${p.id}">${svg('trash')}</button></div>`}`;
+// Roue des liens : la fiche au centre, les fiches liées autour (au-delà de 10 : simple liste)
+function roue(centre, type, liste, fiche){
+  if(!liste.length) return '<em>Aucun</em>';
+  if(liste.length>10) return `<div class="chips">${liste.map(x=>refChip(type,x)).join('')}</div>`;
+  const n = liste.length, pic = type==='partenaires' ? 'building' : 'list';
+  return `<div class="wheel mini">${liste.map((x,i) => {
+    const a = -Math.PI/2 + i*2*Math.PI/n;
+    const th = (type==='partenaires' ? themesOfPart(x) : L(x.Themes)).map(j=>get('themes',j)).filter(Boolean)[0];
+    const c = th ? col(th) : '#5b5bd6';
+    return `<div class="arw" style="--c:${c};--i:${i};--rot:${a*180/Math.PI+90}deg;left:${50+21*Math.cos(a)}%;top:${50+21*Math.sin(a)}%"></div>
+      <div class="nd" style="--c:${c};--i:${i};left:${50+37*Math.cos(a)}%;top:${50+37*Math.sin(a)}%;width:22%" data-a="open" data-t="${type}" data-i="${x.id}" title="${esc(x.Nom)}">
+        <div class="bub"><span class="ico">${svg(pic)}</span><span class="nm">${esc(x.Nom)}</span></div></div>`;
+  }).join('')}<div class="hub" title="${esc(centre.Nom)}" ${fiche?`data-a="open" data-t="partenaires" data-i="${centre.id}"`:''}>${svg(type==='partenaires'?'list':'building')}<b>${esc(centre.Nom)}</b></div></div>`;
 }
-function cardP(p){
-  const all = themesOfPart(p).map(i=>get('themes',i)).filter(Boolean);
-  const c = all[0] ? col(all[0]) : '#5b5bd6';
-  if(S.openP===p.id)       // fiche dépliée : l'en-tête sert à replier, le contenu reste sélectionnable
-    return `<div class="card open" data-oid="p${p.id}" style="--c:${c}"><div class="hd" data-a="toggle" data-i="${p.id}" title="Replier">
-      <h3>${svg('building')} ${esc(p.Nom)} <span class="chev">${svg('down')}</span></h3><p>${esc([p.Type,p.Commune].filter(Boolean).join(' · '))}</p></div>${partBody(p)}</div>`;
-  // fiche repliée : nom, commune, accès rapides ; documents et thèmes en discret
-  const nd = D.documents.filter(x => x.Partenaire===p.id).length, site = safeUrl(p.SiteWeb);
-  const qa = (h,ico,l,ext) => `<a class="qa" href="${esc(h)}"${ext?' target="_blank" rel="noopener"':''}>${ico} ${l}</a>`;
-  return `<div class="card" style="--c:${c}" data-a="toggle" data-i="${p.id}">
-    <h3>${svg('building')} ${esc(p.Nom)} <span class="chev">${nd?`<span class="dn" title="${nd} document${nd>1?'s':''}">${svg('clip')}${nd}</span>`:''}${svg('right')}</span></h3>
-    ${p.Commune?`<p>${esc(p.Commune)}</p>`:''}
-    <div class="qas">${p.Telephone?qa('tel:'+String(p.Telephone).replace(/\s/g,''),svg('phone'),esc(p.Telephone)):''}${p.Email?qa('mailto:'+p.Email,svg('mail'),'Mail'):''}${site?qa(site,svg('globe'),'Site',1):''}</div>
-    ${all.length?`<div class="tis">${all.map(t=>`<span style="color:${col(t)}" title="${esc(t.Nom)}">${ico(t.Icone)}</span>`).join('')}</div>`:''}</div>`;
+
+const bulles = liste => `<div class="bulles">${liste.map((p,i) => {
+  const th = themesOfPart(p).map(j=>get('themes',j)).filter(Boolean)[0], n = dispOfPart(p).length;
+  return `<div class="nd" style="--c:${th?col(th):'#5b5bd6'};--i:${i}" data-a="part" data-i="${p.id}" title="${esc(p.Nom)} (${n} dispositif${n>1?'s':''})">
+    <div class="bub"><span class="ico">${svg('building')}</span><span class="nm">${esc(p.Nom)}</span><span class="bdg">${n}</span></div></div>`;
+}).join('')}</div>`;
+// Partenaire choisi : ses dispositifs en roue ; son détail reste dans le panneau latéral
+function partPage(p){
+  return `<div class="bar"><button class="btn" data-a="partback">${svg('back')} Retour</button>
+    <button class="btn p" data-a="open" data-t="partenaires" data-i="${p.id}">${svg('building')} Fiche du partenaire</button></div>
+    <h2>${esc(p.Nom)}</h2>${dispOfPart(p).length ? roue(p,'dispositifs',dispOfPart(p),true) : '<p class="empty">Aucun dispositif lié à ce partenaire.</p>'}`;
 }
+
 function dispBody(d){
   const fld = (lab,v) => v ? `<div class="ln"><b>${lab}</b><br>${esc(v)}</div>` : '';
   const u = safeUrl(d.Lien);
@@ -466,7 +476,7 @@ function dispBody(d){
     <div class="pb">${fld(svg('people')+' Public concerné',d.Public)}${fld(svg('check')+" Conditions d'accès",d.Conditions)}${fld(svg('compass')+' Démarche',d.Demarche)}${fld(svg('doc')+' Pièces à fournir',d.Pieces)}${fld(svg('euro')+' Coût / financement',d.Cout)}${fld(svg('map')+' Territoire',d.Zone)}</div>
     ${u?`<div class="ln">${svg('link')} <a href="${esc(u)}" target="_blank" rel="noopener">${esc(d.Lien)}</a></div>`:''}
     ${ts.length?`<div class="chips">${ts.map(t=>tag(t,1)).join('')}</div>`:''}
-    ${ps.length?`<div class="sub">${svg('building')} Partenaires</div><div class="chips">${ps.map(x=>refChip('partenaires',x)).join('')}</div>`:''}
+    ${ps.length?`<div class="sub">${svg('building')} Partenaires</div>${roue(d,'partenaires',ps)}`:''}
     ${docsBlock(D.documents.filter(x => x.Dispositif===d.id),'Dispositif',d.id)}
     ${CONSULT?'':`<div class="bar" style="margin-top:14px"><button class="btn" data-a="edit" data-t="dispositifs" data-i="${d.id}">${svg('edit')} Modifier</button><button class="btn d" data-a="del" data-t="dispositifs" data-i="${d.id}">${svg('trash')}</button></div>`}`;
 }
@@ -514,7 +524,7 @@ function themePage(){
     ${CONSULT?'':`<button class="btn" data-a="edit" data-t="themes" data-i="${t.id}">${svg('edit')} Modifier ce thème</button><button class="btn d" data-a="del" data-t="themes" data-i="${t.id}">${svg('trash')}</button>`}</div>
     <h2 style="color:${col(t)}">${ico(t.Icone)} ${esc(t.Nom)}</h2><p>${esc(t.Description)}</p>
     <h3>${svg('list')} Dispositifs (${ds.length})</h3>${ds.length?`<div class="grid">${ds.map(cardD).join('')}</div>`:empty()}
-    <h3>${svg('building')} Partenaires (${ps.length})</h3>${ps.length?`<div class="grid">${ps.map(cardP).join('')}</div>`:empty()}`;
+    <h3>${svg('building')} Partenaires (${ps.length})</h3>${ps.length?bulles(ps):empty()}`;
 }
 
 function listView(type){
@@ -522,12 +532,13 @@ function listView(type){
   let rs = D[type];
   if(S.theme) rs = rs.filter(r => type==='partenaires' ? themesOfPart(r).includes(S.theme) : L(r.Themes).includes(S.theme));
   rs = rs.filter(r => match(r, type==='partenaires' ? ['Nom','Type','Commune','Adresse'] : ['Nom','Description','Public']));
-  return bar + (rs.length ? `<div class="grid">${rs.map(r => type==='partenaires'?cardP(r):cardD(r)).join('')}</div>` : empty());
+  return bar + (rs.length ? (type==='partenaires' ? bulles(rs) : `<div class="grid">${rs.map(cardD).join('')}</div>`) : empty());
 }
 
 function render(){
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.v===S.view));
-  $('#main').innerHTML = S.view==='themes' ? (S.theme ? themePage() : tiles()) : listView(S.view);
+  const fp = S.openP && get('partenaires', S.openP);
+  $('#main').innerHTML = fp ? partPage(fp) : S.view==='themes' ? (S.theme ? themePage() : tiles()) : listView(S.view);
   if(!S.form) renderOverlay();
 }
 
@@ -539,6 +550,7 @@ function detailHtml(){
     if(kind==='refs'){
       const ids = (type==='partenaires' && k==='Themes') ? themesOfPart(r) : L(r[k]);
       const items = ids.map(i=>get(x,i)).filter(Boolean);
+      if(x==='partenaires' && items.length) return `<div class="info"><span>${lab}</span>${roue(r,x,items)}</div>`;
       return items.length ? `<div class="info"><span>${lab}</span><div class="chips">${items.map(o => x==='themes'?tag(o,1):refChip(x,o)).join('')}</div></div>` : '';
     }
     const v = r[k]; if(!v) return '';
@@ -550,7 +562,7 @@ function detailHtml(){
   }).join('');
   const extra = type==='partenaires' ? (() => {
     const ds = dispOfPart(r);
-    return `<div class="info"><span>Dispositifs liés</span><div class="chips">${ds.length?ds.map(d=>refChip('dispositifs',d)).join(''):'<em>Aucun</em>'}</div></div>`;
+    return `<div class="info"><span>Dispositifs liés</span>${S.openP===r.id ? `<div class="chips">${ds.map(d=>refChip('dispositifs',d)).join('')||'<em>Aucun</em>'}</div>` : roue(r,'dispositifs',ds)}</div>`;
   })() : '';
   const docs = type==='partenaires' ? docsBlock(D.documents.filter(x => x.Partenaire===r.id),'Partenaire',r.id)
              : type==='dispositifs' ? docsBlock(D.documents.filter(x => x.Dispositif===r.id),'Dispositif',r.id) : '';
@@ -689,7 +701,9 @@ document.addEventListener('click', async e => {
   const i = el.dataset.i ? +el.dataset.i : null;
   if(a==='close'){ if(e.target!==el) return; S.detail=null; return renderOverlay(); }
   if(a==='tab'){ S.view=el.dataset.v; S.theme=null; S.openP=null; S.openD=null; S.q=''; $('#q').value=''; return render(); }
-  if(a==='theme'){ S.view='themes'; S.theme=i; S.detail=null; return render(); }
+  if(a==='part'){ S.openP=i; render(); return window.scrollTo(0,0); }
+  if(a==='partback'){ S.openP=null; return render(); }
+  if(a==='theme'){ S.openP=null; S.view='themes'; S.theme=i; S.detail=null; return render(); }
   if(a==='back'){ S.theme=null; return render(); }
   if(a==='filter'){ S.theme = S.theme===i ? null : i; return render(); }
   if(a==='toggle'){
@@ -762,7 +776,7 @@ document.addEventListener('input', e => {      // filtre de la grille de pictos
     g.hidden = !n;
   });
 });
-$('#q').addEventListener('input', e => { S.q = e.target.value; render(); });
+$('#q').addEventListener('input', e => { S.q = e.target.value; S.openP = null; render(); });
 if(CONSULT) ['#addb','#adddocb','#cfgb'].forEach(x => $(x).remove());
 
 grist.ready({requiredAccess:'full'});
