@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Boussole sociale</title>
+<title>Ma boussole sociale</title>
 <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
 <style>
 :root{--bg:#f6f4ff;--ink:#1f2340;--mut:#6b6f8d;--acc:#5b5bd6;--r:16px}
@@ -127,11 +127,18 @@ h1 svg.i{color:var(--acc)}
 .mini .hub[data-a]{cursor:pointer}
 .mini .hub[data-a]:hover{transform:translate(-50%,-50%) scale(1.08)}
 #main>.wheel.mini{width:min(100%,560px)}
+.pan.wide{width:min(920px,94%);height:auto;max-height:92vh;border-radius:var(--r);box-shadow:0 20px 60px #0005;animation:pop .18s}
+@keyframes pop{from{transform:scale(.96);opacity:0}}
+.wide .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0 28px}
+.ligne{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;width:100%;text-align:left;border:0;background:#fff;border-radius:10px;padding:9px 12px;margin-bottom:4px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer}
+.ligne:hover{background:#eceaff}
+.ligne span:last-child{margin-left:auto;color:var(--mut);font-size:12px}
+.mini .hub{background:var(--c);box-shadow:0 4px 12px #0002}
 </style>
 </head>
 <body>
 <header>
-  <h1><span data-ic="compass"></span> Boussole sociale</h1>
+  <h1><span data-ic="compass"></span>Ma boussole sociale</h1>
   <nav>
     <button class="tab" data-a="tab" data-v="themes"><span data-ic="tag"></span> Thèmes</button>
     <button class="tab" data-a="tab" data-v="partenaires"><span data-ic="building"></span> Partenaires</button>
@@ -315,7 +322,7 @@ const SCHEMA = {
 const D = {themes:[], partenaires:[], dispositifs:[], documents:[], parametres:[]};
 let ATT = {}, docsReady = false, paramReady = false, FORM_URL = '', OPT_URL = '', PENDING = false;
 const FORM_KEY = 'formulaire_documents';   // clé dans la table Parametres
-const S = {view:'themes', theme:null, q:'', detail:null, form:null, del:null, openP:null, openD:null};
+const S = {tv:'p', view:'themes', theme:null, q:'', detail:null, form:null, del:null, openP:null, openD:null};
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -452,7 +459,7 @@ function roue(centre, type, liste, fiche){
     return `<div class="arw" style="--c:${c};--i:${i};--rot:${a*180/Math.PI+90}deg;left:${50+21*Math.cos(a)}%;top:${50+21*Math.sin(a)}%"></div>
       <div class="nd" style="--c:${c};--i:${i};left:${50+37*Math.cos(a)}%;top:${50+37*Math.sin(a)}%;width:22%" data-a="open" data-t="${type}" data-i="${x.id}" title="${esc(x.Nom)}">
         <div class="bub"><span class="ico">${svg(pic)}</span><span class="nm">${esc(x.Nom)}</span></div></div>`;
-  }).join('')}<div class="hub" title="${esc(centre.Nom)}" ${fiche?`data-a="open" data-t="partenaires" data-i="${centre.id}"`:''}>${svg(type==='partenaires'?'list':'building')}<b>${esc(centre.Nom)}</b></div></div>`;
+  }).join('')}<div class="hub" style="--c:${(t=>t?col(t):'#5b5bd6')(themesOfPart(centre).map(j=>get('themes',j)).filter(Boolean)[0])}" title="${esc(centre.Nom)}" ${fiche?`data-a="open" data-t="partenaires" data-i="${centre.id}"`:''}>${svg(type==='partenaires'?'list':'building')}<b>${esc(centre.Nom)}</b></div></div>`;
 }
 
 const bulles = liste => `<div class="bulles">${liste.map((p,i) => {
@@ -476,7 +483,7 @@ function dispBody(d){
     <div class="pb">${fld(svg('people')+' Public concerné',d.Public)}${fld(svg('check')+" Conditions d'accès",d.Conditions)}${fld(svg('compass')+' Démarche',d.Demarche)}${fld(svg('doc')+' Pièces à fournir',d.Pieces)}${fld(svg('euro')+' Coût / financement',d.Cout)}${fld(svg('map')+' Territoire',d.Zone)}</div>
     ${u?`<div class="ln">${svg('link')} <a href="${esc(u)}" target="_blank" rel="noopener">${esc(d.Lien)}</a></div>`:''}
     ${ts.length?`<div class="chips">${ts.map(t=>tag(t,1)).join('')}</div>`:''}
-    ${ps.length?`<div class="sub">${svg('building')} Partenaires</div>${roue(d,'partenaires',ps)}`:''}
+    ${ps.length?`<div class="sub">${svg('building')} Partenaires</div><div class="chips">${ps.map(x=>refChip('partenaires',x)).join('')}</div>`:''}
     ${docsBlock(D.documents.filter(x => x.Dispositif===d.id),'Dispositif',d.id)}
     ${CONSULT?'':`<div class="bar" style="margin-top:14px"><button class="btn" data-a="edit" data-t="dispositifs" data-i="${d.id}">${svg('edit')} Modifier</button><button class="btn d" data-a="del" data-t="dispositifs" data-i="${d.id}">${svg('trash')}</button></div>`}`;
 }
@@ -523,9 +530,16 @@ function themePage(){
   return `<div class="bar"><button class="btn" data-a="back">${svg('back')} Tous les thèmes</button>
     ${CONSULT?'':`<button class="btn" data-a="edit" data-t="themes" data-i="${t.id}">${svg('edit')} Modifier ce thème</button><button class="btn d" data-a="del" data-t="themes" data-i="${t.id}">${svg('trash')}</button>`}</div>
     <h2 style="color:${col(t)}">${ico(t.Icone)} ${esc(t.Nom)}</h2><p>${esc(t.Description)}</p>
-    <h3>${svg('list')} Dispositifs (${ds.length})</h3>${ds.length?`<div class="grid">${ds.map(cardD).join('')}</div>`:empty()}
-    <h3>${svg('building')} Partenaires (${ps.length})</h3>${ps.length?bulles(ps):empty()}`;
+    <div class="bar" role="tablist">${[['p','building','Partenaires',ps.length],['d','list','Tous les dispositifs',ds.length]].map(([v,ic,lab,n]) =>
+      `<button class="tab ${S.tv===v?'on':''}" role="tab" aria-selected="${S.tv===v}" data-a="tv" data-v="${v}">${svg(ic)} ${lab} (${n})</button>`).join('')}</div>
+    ${S.tv==='d' ? (ds.length?listeDisp(ds):empty()) : (ps.length?bulles(ps):empty())}`;
 }
+// Liste compacte : chaque dispositif avec ses partenaires
+const listeDisp = ds => `<div>${ds.map(d => {
+  const noms = L(d.Partenaires).map(i=>get('partenaires',i)?.Nom).filter(Boolean).join(', ');
+  const st = d.Statut || 'Actif';
+  return `<button class="ligne" data-a="open" data-t="dispositifs" data-i="${d.id}"><b>${esc(d.Nom)}</b>${st!=='Actif'?` <span class="badge x">${esc(st)}</span>`:''}<span>${esc(noms || 'Aucun partenaire renseigné')}</span></button>`;
+}).join('')}</div>`;
 
 function listView(type){
   const bar = `<div class="chips">${D.themes.map(t => `<button class="chip o ${S.theme===t.id?'sel':''}" data-a="filter" data-i="${t.id}">${ico(t.Icone)} ${esc(t.Nom)}</button>`).join('')}</div>`;
@@ -550,7 +564,6 @@ function detailHtml(){
     if(kind==='refs'){
       const ids = (type==='partenaires' && k==='Themes') ? themesOfPart(r) : L(r[k]);
       const items = ids.map(i=>get(x,i)).filter(Boolean);
-      if(x==='partenaires' && items.length) return `<div class="info"><span>${lab}</span>${roue(r,x,items)}</div>`;
       return items.length ? `<div class="info"><span>${lab}</span><div class="chips">${items.map(o => x==='themes'?tag(o,1):refChip(x,o)).join('')}</div></div>` : '';
     }
     const v = r[k]; if(!v) return '';
@@ -562,14 +575,14 @@ function detailHtml(){
   }).join('');
   const extra = type==='partenaires' ? (() => {
     const ds = dispOfPart(r);
-    return `<div class="info"><span>Dispositifs liés</span>${S.openP===r.id ? `<div class="chips">${ds.map(d=>refChip('dispositifs',d)).join('')||'<em>Aucun</em>'}</div>` : roue(r,'dispositifs',ds)}</div>`;
+    return `<div class="info"><span>Dispositifs liés</span><div class="chips">${ds.map(d=>refChip('dispositifs',d)).join('')||'<em>Aucun</em>'}</div></div>`;
   })() : '';
   const docs = type==='partenaires' ? docsBlock(D.documents.filter(x => x.Partenaire===r.id),'Partenaire',r.id)
              : type==='dispositifs' ? docsBlock(D.documents.filter(x => x.Dispositif===r.id),'Dispositif',r.id) : '';
-  return `<div class="ov" data-a="close"><div class="pan">
+  return `<div class="ov c" data-a="close"><div class="pan wide" role="dialog" aria-modal="true">
     <div class="bar"><button class="btn" data-a="close">${svg('x')} Fermer</button>
     ${CONSULT?'':`<button class="btn p" data-a="edit">${svg('edit')} Modifier</button><button class="btn d" data-a="del">${svg('trash')}</button>`}</div>
-    <h2>${svg(type==='partenaires'?'building':'list')} ${esc(r.Nom)}</h2>${rowsHtml}${extra}${docs}</div></div>`;
+    <h2>${svg(type==='partenaires'?'building':'list')} ${esc(r.Nom)}</h2><div class="cols">${rowsHtml}</div>${extra}${docs}</div></div>`;
 }
 
 function formHtml(){
@@ -701,9 +714,10 @@ document.addEventListener('click', async e => {
   const i = el.dataset.i ? +el.dataset.i : null;
   if(a==='close'){ if(e.target!==el) return; S.detail=null; return renderOverlay(); }
   if(a==='tab'){ S.view=el.dataset.v; S.theme=null; S.openP=null; S.openD=null; S.q=''; $('#q').value=''; return render(); }
+  if(a==='tv'){ S.tv=el.dataset.v; return render(); }
   if(a==='part'){ S.openP=i; render(); return window.scrollTo(0,0); }
   if(a==='partback'){ S.openP=null; return render(); }
-  if(a==='theme'){ S.openP=null; S.view='themes'; S.theme=i; S.detail=null; return render(); }
+  if(a==='theme'){ S.openP=null; S.tv='p'; S.view='themes'; S.theme=i; S.detail=null; return render(); }
   if(a==='back'){ S.theme=null; return render(); }
   if(a==='filter'){ S.theme = S.theme===i ? null : i; return render(); }
   if(a==='toggle'){
@@ -775,6 +789,9 @@ document.addEventListener('input', e => {      // filtre de la grille de pictos
     g.querySelectorAll('.pk').forEach(b => { b.hidden = !b.dataset.s.includes(q); if(!b.hidden) n++; });
     g.hidden = !n;
   });
+});
+document.addEventListener('keydown', e => {      // Échap ferme la fenêtre de détail
+  if(e.key==='Escape' && S.detail && !S.form && !S.del && !S.cfg){ S.detail=null; renderOverlay(); }
 });
 $('#q').addEventListener('input', e => { S.q = e.target.value; S.openP = null; render(); });
 if(CONSULT) ['#addb','#adddocb','#cfgb'].forEach(x => $(x).remove());
