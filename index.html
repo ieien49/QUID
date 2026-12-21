@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boussole sociale</title>
+<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
+<style>
+:root{--bg:#f6f4ff;--ink:#1f2340;--mut:#6b6f8d;--acc:#5b5bd6;--r:16px}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+header{position:sticky;top:0;z-index:5;background:#fff;box-shadow:0 2px 12px #0001;padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+h1{font-size:20px;margin:0 8px 0 0}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+.tab,.btn{border:0;border-radius:999px;padding:8px 14px;cursor:pointer;font:inherit;font-size:14px;background:#eceaff;color:var(--ink);transition:.15s}
+.tab:hover,.btn:hover{transform:translateY(-2px)}
+.tab.on,.btn.p{background:var(--acc);color:#fff}
+.btn.d{background:#ffe3e3;color:#b42318}
+#q{flex:1;min-width:140px;border:2px solid #eceaff;border-radius:999px;padding:8px 14px;font:inherit;font-size:14px}
+main{padding:16px;max-width:1100px;margin:auto}
+.stats{color:var(--mut);margin:0 0 14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:10px}
+.tile{background:var(--c);background-image:linear-gradient(135deg,#ffffff40,#00000030);border-radius:var(--r);padding:18px;color:#fff;cursor:pointer;min-height:130px;display:flex;flex-direction:column;justify-content:space-between;transition:.2s;box-shadow:0 4px 14px #0002}
+.tile:hover{transform:translateY(-4px) rotate(-1deg) scale(1.03)}
+.tile .e{font-size:38px}
+.card{background:#fff;border-radius:var(--r);padding:14px;cursor:pointer;box-shadow:0 2px 8px #0001;transition:.2s;border-left:6px solid var(--c,#5b5bd6)}
+.card:hover{transform:translateY(-3px);box-shadow:0 8px 20px #0002}
+.card h3{margin:0 0 6px;font-size:16px}
+.card p{margin:4px 0;color:var(--mut);font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip{border:0;font-family:inherit;border-radius:999px;padding:3px 10px;font-size:12px;background:var(--c,#eceaff);color:#fff;cursor:pointer}
+.chip.o{background:#eceaff;color:var(--ink)}
+.chip.o.sel{background:var(--acc);color:#fff}
+.badge{font-size:11px;border-radius:6px;padding:2px 6px;background:#d3f9d8;color:#2b8a3e}
+.badge.x{background:#ffe8cc;color:#d9480f}
+.ov{position:fixed;inset:0;background:#0006;display:flex;justify-content:flex-end;z-index:10}
+.ov.c{justify-content:center;align-items:center}
+.pan{background:#fff;width:min(580px,100%);height:100%;overflow:auto;padding:20px;animation:sl .2s}
+.pan.sm{height:auto;border-radius:var(--r);width:min(380px,90%)}
+@keyframes sl{from{transform:translateX(40px);opacity:0}}
+.bar{display:flex;gap:8px;margin:0 0 10px}
+.info{margin:12px 0}.info span{display:block;font-size:12px;color:var(--mut);margin-bottom:2px}.info div{white-space:pre-wrap}
+label{display:block;font-size:12px;color:var(--mut);margin-top:12px}
+input,textarea,select{width:100%;padding:8px;border:2px solid #eceaff;border-radius:10px;font:inherit}
+input[type=color]{height:40px;padding:2px}
+.empty{text-align:center;color:var(--mut);padding:40px}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1f2340;color:#fff;padding:10px 18px;border-radius:999px;opacity:0;transition:.3s;z-index:20;pointer-events:none}
+/* ---------- Accueil en roue ---------- */
+.wheel{position:relative;width:min(100%,680px);aspect-ratio:1;margin:0 auto;container-type:inline-size}
+.hub{position:absolute;left:50%;top:50%;width:24%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 30% 25%,#8b8bf0,#5b5bd6 60%,#4040a8);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;z-index:2;box-shadow:0 0 0 0 #5b5bd655;animation:hubPulse 2.8s infinite;transition:.2s}
+.hub:hover{transform:translate(-50%,-50%) scale(1.08) rotate(-4deg)}
+.hub span{font-size:clamp(16px,5cqw,34px);line-height:1}
+.hub b{font-size:clamp(14px,4.2cqw,28px);letter-spacing:.08em}
+@keyframes hubPulse{70%{box-shadow:0 0 0 3cqw #5b5bd600}100%{box-shadow:0 0 0 0 #5b5bd600}}
+.nd{position:absolute;aspect-ratio:1;transform:translate(-50%,-50%);cursor:pointer;z-index:1}
+.bub{position:relative;width:100%;height:100%;border-radius:50%;background:var(--c);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6%;line-height:1.15;text-shadow:0 1px 2px #0003;box-shadow:0 4px 12px #0002;animation:bob 4s ease-in-out infinite;animation-delay:calc(var(--i)*-.37s);transition:transform .2s,box-shadow .2s}
+.nd:hover .bub{transform:scale(1.14) rotate(-5deg);box-shadow:0 12px 28px #0003;animation-play-state:paused}
+@keyframes bob{50%{translate:0 -1.2cqw}}
+.bub .ico{font-size:clamp(12px,4.2cqw,28px);line-height:1;margin-bottom:2px}
+.bub .nm{font-size:clamp(9px,2.2cqw,15px);font-weight:600;overflow-wrap:anywhere}
+.bdg{position:absolute;right:-2%;bottom:-2%;min-width:1.8em;padding:1px 6px;border-radius:999px;background:#fff;color:var(--c);font-size:clamp(9px,1.9cqw,13px);font-weight:700;text-shadow:none;box-shadow:0 1px 4px #0003}
+.bub .ed{position:absolute;top:4%;right:10%;border:0;background:none;cursor:pointer;opacity:0;z-index:3;padding:0}
+.nd:hover .ed{opacity:1}
+.arw{position:absolute;width:7%;aspect-ratio:.8;transform:translate(-50%,-50%) rotate(var(--rot));background:var(--c);clip-path:polygon(50% 0,100% 45%,70% 45%,70% 100%,30% 100%,30% 45%,0 45%);animation:arwP 2.4s ease-in-out infinite;animation-delay:calc(var(--i)*-.2s)}
+@keyframes arwP{50%{opacity:.5}}
+@media(hover:none){.bub .ed{opacity:.8}}
+@media(prefers-reduced-motion:reduce){.bub,.arw,.hub{animation:none}}
+/* ---------- Documents ---------- */
+.dcs{margin:18px 0 6px}.dcs h3{margin:0 0 8px;font-size:15px}
+.dc{background:#f6f4ff;border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.dc .chips{margin:6px 0 0}
+a.chip{text-decoration:none;display:inline-block}
+.chip.o:hover{background:#dcd8ff}
+</style>
+</head>
+<body>
+<header>
+  <h1>🧭 Boussole sociale</h1>
+  <nav>
+    <button class="tab" data-a="tab" data-v="themes">🏷️ Thèmes</button>
+    <button class="tab" data-a="tab" data-v="partenaires">🏢 Partenaires</button>
+    <button class="tab" data-a="tab" data-v="dispositifs">📋 Dispositifs</button>
+  </nav>
+  <input id="q" placeholder="🔎 Rechercher…">
+  <button class="btn" data-a="rand">🎲 Surprends-moi</button>
+  <button class="btn p" data-a="add" id="addb">＋ Ajouter</button>
+  <button class="btn" data-a="adddoc" id="adddocb">📎 Document</button>
+  <button class="btn" data-a="cfg" id="cfgb" title="Adresse du formulaire d'ajout de document">⚙️</button>
+  <button class="btn" data-a="refresh" title="Rafraîchir">⟳</button>
+</header>
+<main id="main"></main>
+<div id="ov"></div>
+<div id="toast"></div>
+
+<script>
+// Ajouter ?mode=consult à l'URL du widget = masque tout ce qui modifie (affichage seulement)
+const CONSULT = new URLSearchParams(location.search).get('mode') === 'consult';
+const PAL = ['#5b5bd6','#e8590c','#0b9d8a','#d6336c','#2f9e44','#1c7ed6','#f08c00','#7048e8'];
+
+const SCHEMA = {
+  themes: {table:'Themes', f:[
+    ['Nom','text','Nom'],
+    ['Icone','text','Emoji (ex : 🏠)'],
+    ['Couleur','color','Couleur'],
+    ['Description','area','Description']]},
+  partenaires: {table:'Partenaires', f:[
+    ['Nom','text','Nom'],
+    ['Type','select','Type de structure',['Association','Collectivité','Service de l\'État','Organisme social (CAF, MSA…)','Établissement de santé','Autre']],
+    ['Adresse','text','Adresse'],
+    ['CodePostal','text','Code postal'],
+    ['Commune','text','Commune'],
+    ['Telephone','tel','Téléphone'],
+    ['Email','email','Email'],
+    ['SiteWeb','url','Site web'],
+    ['Horaires','area','Horaires / permanences'],
+    ['Contact','text','Personne référente'],
+    ['Notes','area','Notes'],
+    ['Themes','refs','Thèmes','themes']]},
+  dispositifs: {table:'Dispositifs', f:[
+    ['Nom','text','Nom'],
+    ['Statut','select','Statut',['Actif','Suspendu','Terminé']],
+    ['Description','area','Description'],
+    ['Public','area','Public concerné'],
+    ['Conditions','area','Conditions d\'accès'],
+    ['Demarche','area','Démarche / comment y accéder'],
+    ['Pieces','area','Pièces à fournir'],
+    ['Cout','text','Coût / financement'],
+    ['Zone','text','Territoire couvert'],
+    ['Lien','url','Lien utile'],
+    ['Themes','refs','Thèmes','themes'],
+    ['Partenaires','refs','Partenaires','partenaires']]}
+};
+
+const D = {themes:[], partenaires:[], dispositifs:[], documents:[], parametres:[]};
+let ATT = {}, docsReady = false, paramReady = false, FORM_URL = '', OPT_URL = '', PENDING = false;
+const FORM_KEY = 'formulaire_documents';   // clé dans la table Parametres
+const S = {view:'themes', theme:null, q:'', detail:null, form:null, del:null};
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const L = v => Array.isArray(v) ? v.slice(1) : [];          // ['L',1,2] -> [1,2]
+const get = (type,id) => D[type].find(r => r.id === id);
+const col = t => t.Couleur || PAL[t.id % PAL.length];
+const toast = m => { const t=$('#toast'); t.textContent=m; t.style.opacity=1; setTimeout(()=>t.style.opacity=0,3500); };
+
+// ---------- Relations ----------
+const dispOfPart  = p => D.dispositifs.filter(d => L(d.Partenaires).includes(p.id));
+const themesOfPart = p => [...new Set([...L(p.Themes), ...dispOfPart(p).flatMap(d => L(d.Themes))])];
+const dispOfTheme = tid => D.dispositifs.filter(d => L(d.Themes).includes(tid));
+const partOfTheme = tid => D.partenaires.filter(p => themesOfPart(p).includes(tid));
+const match = (r, fields) => !S.q || fields.map(f => r[f] ?? '').join(' ').toLowerCase().includes(S.q.toLowerCase());
+
+// ---------- Chargement ----------
+function rows(t){
+  const keys = Object.keys(t).filter(k => k!=='id' && k!=='manualSort');
+  return t.id.map((id,i) => { const o={id}; keys.forEach(k => o[k]=t[k][i]); return o; });
+}
+async function load(){
+  try{
+    const [t,p,d] = await Promise.all(['Themes','Partenaires','Dispositifs'].map(n => grist.docApi.fetchTable(n)));
+    D.themes = rows(t);
+    D.partenaires = rows(p).sort((a,b)=>(a.Nom||'').localeCompare(b.Nom||''));
+    D.dispositifs = rows(d).sort((a,b)=>(a.Nom||'').localeCompare(b.Nom||''));
+    try{
+      if(!docsReady){ await ensureTable('Documents', DOC_COLS); docsReady = true; }
+      D.documents = rows(await grist.docApi.fetchTable('Documents')).sort((a,b)=>(a.Nom||'').localeCompare(b.Nom||''));
+      await loadAtt();
+    }catch(e){ D.documents = []; console.warn('Documents indisponibles', e); }
+    try{
+      if(!paramReady){ await ensureTable('Parametres', PARAM_COLS); paramReady = true; }
+      D.parametres = rows(await grist.docApi.fetchTable('Parametres'));
+      FORM_URL = (D.parametres.find(x => x.Cle===FORM_KEY)?.Valeur || '').trim() || OPT_URL;   // OPT_URL : ancien emplacement (options du widget), repli à la migration
+    }catch(e){ D.parametres = []; FORM_URL = OPT_URL; console.warn('Table Parametres indisponible', e); }
+    render();
+  }catch(e){
+    $('#main').innerHTML = `<p class="empty">⚠️ Impossible de lire les tables Themes, Partenaires, Dispositifs.<br>Vérifie leurs noms et l'accès « Accès complet au document ».<br><small>${esc(e.message)}</small></p>`;
+  }
+}
+
+// ---------- Rendu ----------
+const tag = (t,link) => link
+  ? `<button class="chip" style="--c:${col(t)}" data-a="theme" data-i="${t.id}">${esc(t.Icone||'')} ${esc(t.Nom)}</button>`
+  : `<span class="chip" style="--c:${col(t)}">${esc(t.Icone||'')} ${esc(t.Nom)}</span>`;
+const refChip = (type,r) => `<button class="chip o" data-a="open" data-t="${type}" data-i="${r.id}">${esc(r.Nom)}</button>`;
+const empty = () => `<p class="empty">🔍 Rien ici pour l'instant…${CONSULT?'':'<br>Utilise le bouton « ＋ Ajouter ».'}</p>`;
+
+// ---------- Documents ----------
+const DOC_COLS = [['Nom','Text'],['Description','Text'],['Partenaire','Ref:Partenaires'],['Dispositif','Ref:Dispositifs'],['Fichier','Attachments'],['Lien','Text']];
+const PARAM_COLS = [['Cle','Text'],['Valeur','Text']];
+async function ensureTable(name, cols){   // crée la table / ajoute les colonnes manquantes (rien d'autre n'est modifié)
+  const info = ([id,type]) => ({type, label:id, isFormula:false});
+  const have = await grist.docApi.listTables();
+  if(!have.includes(name)){
+    await grist.docApi.applyUserActions([['AddTable',name,cols.map(c => ({id:c[0], ...info(c)}))]]);
+    return;
+  }
+  const cur = Object.keys(await grist.docApi.fetchTable(name));
+  for(const c of cols) if(!cur.includes(c[0]))
+    await grist.docApi.applyUserActions([['AddColumn',name,c[0],info(c)]]);
+}
+async function loadAtt(){               // noms de fichiers ; en cas d'échec, les documents s'affichent quand même (nom générique)
+  try{
+    const c = await grist.docApi.fetchTable('_grist_Attachments');
+    ATT = {}; (c.id||[]).forEach((id,i) => ATT[id] = {name:c.fileName[i]});
+  }catch(e){ console.warn('Noms de fichiers indisponibles', e); }
+}
+// Le serveur Grist envoie les pièces jointes en "téléchargement forcé". Pour les formats que le navigateur sait afficher
+// (PDF, images, texte), on récupère le fichier puis on l'ouvre sous forme d'URL locale (blob) : il s'affiche au lieu d'être enregistré.
+// Word / Excel / PowerPoint : aucun navigateur ne sait les afficher, ils restent des téléchargements.
+const MIME = {pdf:'application/pdf', png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif', webp:'image/webp', txt:'text/plain'};
+async function dl(i, force){
+  const ext = String(ATT[i]?.name||'').split('.').pop().toLowerCase();
+  const inline = !force && !!MIME[ext];
+  const w = inline ? window.open('', '_blank') : null;   // onglet ouvert tout de suite (sinon le navigateur bloque la fenêtre)
+  let url;
+  try{
+    const t = await grist.docApi.getAccessToken({readOnly:true});
+    url = `${t.baseUrl}/attachments/${i}/download?auth=${t.token}`;
+  }catch(e){ if(w) w.close(); return toast('Ouverture impossible : '+(e.message||e)); }
+  if(!inline) return void window.open(url, '_blank');
+  try{
+    const r = await fetch(url);
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const bu = URL.createObjectURL(new Blob([await r.blob()], {type:MIME[ext]}));
+    if(w) w.location.href = bu; else window.open(bu, '_blank');
+    setTimeout(() => URL.revokeObjectURL(bu), 120000);
+  }catch(e){                                  // repli : comportement d'origine (téléchargement)
+    console.warn('Ouverture directe impossible', e);
+    if(w) w.location.href = url; else window.open(url, '_blank');
+  }
+}
+const safeUrl = u => { u=(u||'').trim(); if(!u) return ''; if(/^https?:\/\//i.test(u)) return u; if(/^[a-z][a-z0-9+.-]*:/i.test(u)) return ''; return 'https://'+u; };
+const fico = n => { const e = String(n||'').split('.').pop().toLowerCase();
+  return e==='pdf'?'📕' : /^(docx?|odt|rtf)$/.test(e)?'📘' : /^(xlsx?|ods|csv)$/.test(e)?'📗' : /^(pptx?|odp)$/.test(e)?'📙' : /^(png|jpe?g|gif|webp)$/.test(e)?'🖼️' : '📎'; };
+const nDocsLine = (f,id) => { const n = D.documents.filter(x => x[f]===id).length; return n ? `<p>📎 ${n} document${n>1?'s':''}</p>` : ''; };
+function docsBlock(docs){
+  if(!docs.length) return '';
+  return `<div class="dcs"><h3>📎 Documents (${docs.length})</h3>${docs.map(d => {
+    const fs = L(d.Fichier), u = safeUrl(d.Lien);
+    return `<div class="dc"><b>${esc(d.Nom||'Document')}</b>${d.Description?`<div class="mu" style="font-size:13px">${esc(d.Description)}</div>`:''}
+      <div class="chips">${fs.map(i => { const n = ATT[i]?.name || 'fichier'; return `<button class="chip o" data-a="dl" data-i="${i}" title="Ouvrir">${fico(n)} ${esc(n)}</button><button class="chip o" data-a="dl" data-i="${i}" data-force="1" title="Télécharger">⬇</button>`; }).join('')}${u?`<a class="chip o" href="${esc(u)}" target="_blank" rel="noopener">🔗 Ouvrir le lien</a>`:''}</div></div>`;
+  }).join('')}</div>`;
+}
+
+function cardP(p){
+  const ts = themesOfPart(p).map(i=>get('themes',i)).filter(Boolean).slice(0,4);
+  const c = ts[0] ? col(ts[0]) : '#5b5bd6';
+  return `<div class="card" style="--c:${c}" data-a="open" data-t="partenaires" data-i="${p.id}">
+    <h3>🏢 ${esc(p.Nom)}</h3>
+    <p>${esc([p.Type,p.Commune].filter(Boolean).join(' · '))}</p>
+    ${p.Telephone?`<p>📞 ${esc(p.Telephone)}</p>`:''}
+    ${nDocsLine('Partenaire',p.id)}
+    <div class="chips">${ts.map(t=>tag(t)).join('')}</div></div>`;
+}
+function cardD(d){
+  const ts = L(d.Themes).map(i=>get('themes',i)).filter(Boolean).slice(0,4);
+  const c = ts[0] ? col(ts[0]) : '#5b5bd6';
+  const st = d.Statut || 'Actif';
+  return `<div class="card" style="--c:${c}" data-a="open" data-t="dispositifs" data-i="${d.id}">
+    <h3>📋 ${esc(d.Nom)} <span class="badge ${st==='Actif'?'':'x'}">${esc(st)}</span></h3>
+    <p>${esc((d.Description||'').slice(0,110))}${(d.Description||'').length>110?'…':''}</p>
+    ${nDocsLine('Dispositif',d.id)}
+    <div class="chips">${ts.map(t=>tag(t)).join('')}</div></div>`;
+}
+
+function tiles(){
+  const ts = D.themes.filter(t => match(t,['Nom','Description']));
+  const stats = `<p class="stats">📋 ${D.dispositifs.length} dispositifs · 🏢 ${D.partenaires.length} partenaires · 🏷️ ${D.themes.length} thèmes — par où veux-tu commencer ?</p>`;
+  if(!ts.length) return stats + empty();
+  const n = ts.length, R = 37;
+  const d = Math.max(11, Math.min(20, Math.floor(R*2*Math.PI/n*.92)));
+  const nodes = ts.map((t,i) => {
+    const a = -Math.PI/2 + i*2*Math.PI/n, c = col(t);
+    const x = 50+R*Math.cos(a), y = 50+R*Math.sin(a);
+    const ax = 50+20*Math.cos(a), ay = 50+20*Math.sin(a);
+    const nd = dispOfTheme(t.id).length, np = partOfTheme(t.id).length;
+    return `<div class="arw" style="--c:${c};--i:${i};--rot:${a*180/Math.PI+90}deg;left:${ax}%;top:${ay}%"></div>
+    <div class="nd" style="--c:${c};--i:${i};left:${x}%;top:${y}%;width:${d}%" data-a="theme" data-i="${t.id}" title="${esc(t.Description||'')} (${nd} dispositifs · ${np} partenaires)">
+      <div class="bub">${CONSULT?'':`<button class="ed" title="Modifier" data-a="edit" data-t="themes" data-i="${t.id}">✏️</button>`}
+        <span class="ico">${esc(t.Icone||'📌')}</span><span class="nm">${esc(t.Nom)}</span><span class="bdg">${nd}</span></div></div>`;
+  }).join('');
+  return stats + `<div class="wheel">${nodes}<div class="hub" data-a="rand" title="Surprends-moi 🎲"><span>🧭</span><b>QUID</b></div></div>`;
+}
+
+function themePage(){
+  const t = get('themes', S.theme);
+  if(!t){ S.theme=null; return tiles(); }
+  const ds = dispOfTheme(t.id).filter(d => match(d,['Nom','Description','Public']));
+  const ps = partOfTheme(t.id).filter(p => match(p,['Nom','Type','Commune']));
+  return `<div class="bar"><button class="btn" data-a="back">← Tous les thèmes</button>
+    ${CONSULT?'':`<button class="btn" data-a="edit" data-t="themes" data-i="${t.id}">✏️ Modifier ce thème</button><button class="btn d" data-a="del" data-t="themes" data-i="${t.id}">🗑️</button>`}</div>
+    <h2 style="color:${col(t)}">${esc(t.Icone||'')} ${esc(t.Nom)}</h2><p>${esc(t.Description)}</p>
+    <h3>📋 Dispositifs (${ds.length})</h3>${ds.length?`<div class="grid">${ds.map(cardD).join('')}</div>`:empty()}
+    <h3>🏢 Partenaires (${ps.length})</h3>${ps.length?`<div class="grid">${ps.map(cardP).join('')}</div>`:empty()}`;
+}
+
+function listView(type){
+  const bar = `<div class="chips">${D.themes.map(t => `<button class="chip o ${S.theme===t.id?'sel':''}" data-a="filter" data-i="${t.id}">${esc(t.Icone||'')} ${esc(t.Nom)}</button>`).join('')}</div>`;
+  let rs = D[type];
+  if(S.theme) rs = rs.filter(r => type==='partenaires' ? themesOfPart(r).includes(S.theme) : L(r.Themes).includes(S.theme));
+  rs = rs.filter(r => match(r, type==='partenaires' ? ['Nom','Type','Commune','Adresse'] : ['Nom','Description','Public']));
+  return bar + (rs.length ? `<div class="grid">${rs.map(r => type==='partenaires'?cardP(r):cardD(r)).join('')}</div>` : empty());
+}
+
+function render(){
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.v===S.view));
+  $('#main').innerHTML = S.view==='themes' ? (S.theme ? themePage() : tiles()) : listView(S.view);
+  if(!S.form) renderOverlay();
+}
+
+// ---------- Panneaux ----------
+function detailHtml(){
+  const {type,id} = S.detail, r = get(type,id);
+  if(!r){ S.detail=null; return ''; }
+  const rowsHtml = SCHEMA[type].f.filter(([k])=>k!=='Nom').map(([k,kind,lab,x]) => {
+    if(kind==='refs'){
+      const ids = (type==='partenaires' && k==='Themes') ? themesOfPart(r) : L(r[k]);
+      const items = ids.map(i=>get(x,i)).filter(Boolean);
+      return items.length ? `<div class="info"><span>${lab}</span><div class="chips">${items.map(o => x==='themes'?tag(o,1):refChip(x,o)).join('')}</div></div>` : '';
+    }
+    const v = r[k]; if(!v) return '';
+    let h = esc(v);
+    if(kind==='email') h = `<a href="mailto:${esc(v)}">${h}</a>`;
+    if(kind==='tel')   h = `<a href="tel:${esc(String(v).replace(/\s/g,''))}">${h}</a>`;
+    if(kind==='url')   h = `<a href="${esc(/^https?:\/\//i.test(v)?v:'https://'+v)}" target="_blank" rel="noopener">${h}</a>`;
+    return `<div class="info"><span>${lab}</span><div>${h}</div></div>`;
+  }).join('');
+  const extra = type==='partenaires' ? (() => {
+    const ds = dispOfPart(r);
+    return `<div class="info"><span>Dispositifs liés</span><div class="chips">${ds.length?ds.map(d=>refChip('dispositifs',d)).join(''):'<em>Aucun</em>'}</div></div>`;
+  })() : '';
+  const docs = type==='partenaires' ? docsBlock(D.documents.filter(x => x.Partenaire===r.id))
+             : type==='dispositifs' ? docsBlock(D.documents.filter(x => x.Dispositif===r.id)) : '';
+  return `<div class="ov" data-a="close"><div class="pan">
+    <div class="bar"><button class="btn" data-a="close">✕ Fermer</button>
+    ${CONSULT?'':'<button class="btn p" data-a="edit">✏️ Modifier</button><button class="btn d" data-a="del">🗑️</button>'}</div>
+    <h2>${type==='partenaires'?'🏢':'📋'} ${esc(r.Nom)}</h2>${rowsHtml}${extra}${docs}</div></div>`;
+}
+
+function formHtml(){
+  const {type,id,sel} = S.form, r = id ? get(type,id) : {};
+  const fields = SCHEMA[type].f.map(([k,kind,lab,x]) => {
+    const v = r[k] ?? '';
+    if(kind==='refs')
+      return `<label>${lab}</label><div class="chips">${D[x].map(o => `<button type="button" class="chip o ${sel[k].has(o.id)?'sel':''}" data-a="tog" data-k="${k}" data-i="${o.id}">${esc(x==='themes'?((o.Icone||'')+' '+o.Nom):o.Nom)}</button>`).join('')||'<em>Aucun élément à relier</em>'}</div>`;
+    if(kind==='area')  return `<label>${lab}</label><textarea id="f_${k}" rows="3">${esc(v)}</textarea>`;
+    if(kind==='select'){
+      const opts = [...new Set(['', ...x, v])];
+      return `<label>${lab}</label><select id="f_${k}">${opts.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
+    }
+    if(kind==='color') return `<label>${lab}</label><input type="color" id="f_${k}" value="${/^#[0-9a-f]{6}$/i.test(v)?v:'#5b5bd6'}">`;
+    return `<label>${lab}</label><input type="${kind}" id="f_${k}" value="${esc(v)}">`;
+  }).join('');
+  return `<div class="ov"><div class="pan"><h2>${id?'✏️ Modifier':'✨ Nouveau'} ${type==='themes'?'thème':type==='partenaires'?'partenaire':'dispositif'}</h2>${fields}
+    <div class="bar" style="margin-top:20px"><button class="btn" data-a="cancel">Annuler</button><button class="btn p" data-a="save">💾 Enregistrer</button></div></div></div>`;
+}
+
+function renderOverlay(){
+  const o = $('#ov');
+  if(S.del){
+    const r = get(S.del.type, S.del.id);
+    o.innerHTML = r ? `<div class="ov c"><div class="pan sm"><h3>Supprimer « ${esc(r.Nom)} » ?</h3><p>Action définitive.</p>
+      <div class="bar"><button class="btn" data-a="delno">Annuler</button><button class="btn d" data-a="delok">Supprimer</button></div></div></div>` : '';
+  } else if(S.form) o.innerHTML = formHtml();
+  else if(S.cfg){
+    o.innerHTML = `<div class="ov c"><div class="pan sm"><h3>⚙️ Formulaire d'ajout de document</h3>
+      <label>Adresse du formulaire Grist (lien de partage)</label>
+      <input id="f_url" type="text" value="${esc(FORM_URL)}" placeholder="https://…/forms/…">
+      <p class="mu" style="font-size:12px">Enregistrée dans la table « Parametres » (clé « ${FORM_KEY} »), modifiable aussi directement dans Grist. Laisser vide pour désactiver.</p>
+      <div class="bar" style="margin-top:14px"><button class="btn" data-a="cfgno">Annuler</button><button class="btn p" data-a="cfgsave">💾 Enregistrer</button></div></div></div>`;
+  }
+  else if(S.detail) o.innerHTML = detailHtml();
+  else o.innerHTML = '';
+}
+
+// ---------- Édition ----------
+function openForm(type,id){
+  const r = id ? get(type,id) : {};
+  const sel = {};
+  SCHEMA[type].f.filter(f=>f[1]==='refs').forEach(([k]) => {
+    sel[k] = new Set(id ? L(r[k]) : (k==='Themes' && S.theme ? [S.theme] : []));
+  });
+  S.form = {type,id,sel};
+  renderOverlay();
+}
+async function save(){
+  const {type,id,sel} = S.form, f = {};
+  SCHEMA[type].f.forEach(([k,kind]) => { f[k] = kind==='refs' ? ['L',...sel[k]] : $('#f_'+k).value.trim(); });
+  if(!f.Nom) return toast('Le nom est obligatoire');
+  try{
+    await grist.docApi.applyUserActions([ id ? ['UpdateRecord',SCHEMA[type].table,id,f] : ['AddRecord',SCHEMA[type].table,null,f] ]);
+    S.form = null;
+    await load();
+    renderOverlay();
+  }catch(e){ toast('Erreur : '+e.message); }
+}
+async function remove(){
+  const {type,id} = S.del;
+  try{
+    await grist.docApi.applyUserActions([['RemoveRecord',SCHEMA[type].table,id]]);
+    if(type==='themes' && S.theme===id) S.theme = null;
+    S.del = null; S.detail = null;
+    await load();
+    renderOverlay();
+  }catch(e){ toast('Erreur : '+e.message); }
+}
+
+// ---------- Événements ----------
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-a]'); if(!el) return;
+  const a = el.dataset.a;
+  const i = el.dataset.i ? +el.dataset.i : null;
+  if(a==='close'){ if(e.target!==el) return; S.detail=null; return renderOverlay(); }
+  if(a==='tab'){ S.view=el.dataset.v; S.theme=null; S.q=''; $('#q').value=''; return render(); }
+  if(a==='theme'){ S.view='themes'; S.theme=i; S.detail=null; return render(); }
+  if(a==='back'){ S.theme=null; return render(); }
+  if(a==='filter'){ S.theme = S.theme===i ? null : i; return render(); }
+  if(a==='open'){ S.detail={type:el.dataset.t,id:i}; return renderOverlay(); }
+  if(a==='rand'){
+    const ok = D.dispositifs.filter(d => (d.Statut||'Actif')==='Actif');
+    if(!ok.length) return toast('Aucun dispositif pour le moment');
+    S.detail = {type:'dispositifs', id: ok[Math.floor(Math.random()*ok.length)].id};
+    return renderOverlay();
+  }
+  if(a==='refresh') return load();
+  if(a==='dl') return dl(i, !!el.dataset.force);
+  if(CONSULT) return;
+  if(a==='adddoc'){
+    if(!FORM_URL){ S.cfg = true; return renderOverlay(); }
+    PENDING = true;                              // rafraîchissement automatique au retour sur le widget
+    return void window.open(FORM_URL, '_blank');
+  }
+  if(a==='cfg'){ S.cfg = true; return renderOverlay(); }
+  if(a==='cfgno'){ S.cfg = false; return renderOverlay(); }
+  if(a==='cfgsave'){
+    let v = $('#f_url').value.trim();
+    const m = v.match(/src\s*=\s*["']([^"']+)["']/i); if(m) v = m[1];      // accepte un code d'intégration collé tel quel
+    if(v && !/^https?:\/\//i.test(v)) return toast("L'adresse doit commencer par http:// ou https://");
+    try{
+      try{ await grist.setOption('formUrl', ''); OPT_URL = ''; }catch(err){}     // l'ancien emplacement (options du widget) n'est plus utilisé
+      const rec = D.parametres.find(x => x.Cle===FORM_KEY);
+      await grist.docApi.applyUserActions([ rec ? ['UpdateRecord','Parametres',rec.id,{Valeur:v}] : ['AddRecord','Parametres',null,{Cle:FORM_KEY,Valeur:v}] ]);
+    }catch(err){ return toast('Enregistrement impossible : '+(err.message||err)); }
+    S.cfg = false;
+    await load();
+    return toast(v ? 'Adresse enregistrée' : 'Formulaire désactivé');
+  }
+  if(a==='add') return openForm(S.view, null);
+  if(a==='edit') return openForm(el.dataset.t || S.detail.type, i ?? S.detail.id);
+  if(a==='del'){ S.del = {type: el.dataset.t || S.detail.type, id: i ?? S.detail.id}; return renderOverlay(); }
+  if(a==='delno'){ S.del=null; return renderOverlay(); }
+  if(a==='delok') return remove();
+  if(a==='cancel'){ S.form=null; return renderOverlay(); }
+  if(a==='save') return save();
+  if(a==='tog'){ const s=S.form.sel[el.dataset.k]; s.has(i)?s.delete(i):s.add(i); el.classList.toggle('sel'); }
+});
+$('#q').addEventListener('input', e => { S.q = e.target.value; render(); });
+if(CONSULT) ['#addb','#adddocb','#cfgb'].forEach(x => $(x).remove());
+
+grist.ready({requiredAccess:'full'});
+grist.onOptions(o => { OPT_URL = (o && o.formUrl) || ''; if(!FORM_URL) FORM_URL = OPT_URL; });
+document.addEventListener('visibilitychange', () => {      // retour sur l'onglet Grist après l'ajout d'un document
+  if(PENDING && !document.hidden && !S.cfg && !S.form){ PENDING = false; load(); }
+});
+grist.onRecords(() => load());   // se déclenche si la table liée au widget change
+load();
+</script>
+</body>
+</html>
