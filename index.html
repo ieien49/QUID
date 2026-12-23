@@ -286,6 +286,7 @@ const iconKey = v => { v = String(v||'').trim(); return v.startsWith('svg:') ? v
 const ico = v => { const k = iconKey(v); return k ? svg(k) : (v ? esc(v) : svg('pin')); };
 
 const SCHEMA = {
+  situations: {table:'Situations', f:[['Nom','text','Situation (du point de vue de l\'usager)']]},
   themes: {table:'Themes', f:[
     ['Nom','text','Nom'],
     ['Icone','icon','Picto'],
@@ -309,7 +310,7 @@ const SCHEMA = {
     ['Statut','select','Statut',['Actif','Suspendu','Terminé']],
     ['Description','area','Description'],
     ['Public','area','Public concerné'],
-    ['Situations','area','Situations (séparées par des virgules)'],
+    ['SituationsLiees','refs','Situations','situations'],
     ['Conditions','area','Conditions d\'accès'],
     ['Demarche','area','Démarche / comment y accéder'],
     ['Pieces','area','Pièces à fournir'],
@@ -320,7 +321,7 @@ const SCHEMA = {
     ['Partenaires','refs','Partenaires','partenaires']]}
 };
 
-const D = {themes:[], partenaires:[], dispositifs:[], documents:[], parametres:[]};
+const D = {situations:[], themes:[], partenaires:[], dispositifs:[], documents:[], parametres:[]};
 let ATT = {}, docsReady = false, verifReady = false, paramReady = false, FORM_URL = '', OPT_URL = '', PENDING = false;
 const FORM_KEY = 'formulaire_documents';   // clé dans la table Parametres
 const S = {tv:'p', view:'themes', theme:null, q:'', detail:null, form:null, del:null, openP:null, openD:null, sit:null, old:false};
@@ -341,7 +342,7 @@ const partOfTheme = tid => D.partenaires.filter(p => themesOfPart(p).includes(ti
 const plain = t => norm(String(t ?? '')).replace(/œ/g,'oe').replace(/’/g,"'");
 const match = (r, fields) => { const h = plain(fields.map(f => r[f] ?? '').join(' ')); return plain(S.q).split(/\s+/).every(m => h.includes(m)); };
 const F = {themes:['Nom','Description'], partenaires:['Nom','Type','Commune','Adresse','Contact','Notes'],
-  dispositifs:['Nom','Description','Public','Situations','Conditions','Zone']};
+  dispositifs:['Nom','Description','Public','SitNoms','Conditions','Zone']};
 
 // ---------- Chargement ----------
 function rows(t){
@@ -353,14 +354,18 @@ async function load(){
     if(!verifReady && !CONSULT){
       try{
         await ensureTable('Partenaires', [['DateVerif','Date']]);
-        await ensureTable('Dispositifs', [['DateVerif','Date'],['Situations','Text']]);
+        await ensureTable('Dispositifs', [['DateVerif','Date']]);
+        await initSituations();
         verifReady = true;
-      }catch(e){ console.warn('Colonnes DateVerif / Situations non créées', e); }
+      }catch(e){ console.warn('Dates de vérification / situations non créées', e); }
     }
     const [t,p,d] = await Promise.all(['Themes','Partenaires','Dispositifs'].map(n => grist.docApi.fetchTable(n)));
     D.themes = rows(t);
+    try{ D.situations = rows(await grist.docApi.fetchTable('Situations')).sort((a,b)=>(a.Nom||'').localeCompare(b.Nom||'','fr')); }
+    catch(e){ D.situations = []; }
     D.partenaires = rows(p).sort((a,b)=>(a.Nom||'').localeCompare(b.Nom||''));
     D.dispositifs = rows(d).sort((a,b)=>(a.Nom||'').localeCompare(b.Nom||''));
+    D.dispositifs.forEach(d => d.SitNoms = L(d.SituationsLiees).map(i => get('situations',i)?.Nom || '').join(' '));
     try{
       if(!docsReady){ try{ await ensureTable('Documents', DOC_COLS); docsReady = true; }catch(e){ console.warn('Structure Documents non mise à jour', e); } }
       D.documents = rows(await grist.docApi.fetchTable('Documents')).sort((a,b)=>(a.Nom||'').localeCompare(b.Nom||''));
@@ -379,12 +384,13 @@ async function load(){
 
 // ---------- Fraîcheur ----------
 const VERIF_MOIS = 6;
+const jourUTC = () => { const n = new Date(); return Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())/1000; };
 const perime = r => { const l = new Date(); l.setMonth(l.getMonth()-VERIF_MOIS); return !r.DateVerif || r.DateVerif*1000 < l.getTime(); };
 const aVerifier = () => ['partenaires','dispositifs'].flatMap(type => D[type].filter(perime).map(r => ({type, r})))
   .sort((a,b) => (a.r.DateVerif||0) - (b.r.DateVerif||0));
 const dateVerif = r => r.DateVerif ? 'Vérifié le '+new Date(r.DateVerif*1000).toLocaleDateString('fr-FR',{timeZone:'UTC'}) : 'Jamais vérifié';
 const verifBloc = (type,r) => `<div class="bar" style="margin-top:12px"><span class="badge ${perime(r)?'x':''}">${esc(dateVerif(r))}</span>
-  ${CONSULT?'':`<button class="btn" data-a="verif" data-t="${type}" data-i="${r.id}">${svg('check')} Vérifié aujourd'hui</button>`}</div>`;
+  ${CONSULT || (r.DateVerif && r.DateVerif >= jourUTC()) ? '' : `<button class="btn" data-a="verif" data-t="${type}" data-i="${r.id}">${svg('check')} Marquer comme vérifié</button>`}</div>`;
 const ligneFiche = (type,r,info) => `<button class="ligne" data-a="open" data-t="${type}" data-i="${r.id}"><b>${esc(r.Nom)}</b><span>${esc(info)}</span></button>`;
 function oldPage(){
   const l = aVerifier();
@@ -394,15 +400,39 @@ function oldPage(){
 }
 
 // ---------- Situations ----------
-const sitsDe = d => String(d.Situations||'').split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
+const SITUATIONS_DEPART = [
+  "J'ai des difficultés à payer mes factures", "Je perds mon emploi", "Je cherche un emploi ou une formation",
+  "Je n'ai pas ou plus de ressources", "Je risque d'être expulsé", "Je cherche un logement", "Mon logement est insalubre ou trop énergivore",
+  "J'attends un enfant", "J'ai des difficultés avec mon enfant", "Je me sépare", "Je subis des violences", "Un enfant est en danger",
+  "Je suis en situation de handicap", "Je perds mon autonomie", "J'aide un proche", "J'ai un problème de santé ou d'accès aux soins",
+  "Je me sens isolé", "Je suis jeune et je cherche un appui", "Je suis perdu dans mes démarches administratives", "J'ai du mal à me déplacer"];
+// Première installation : table Situations + colonne liée, avec reprise de l'ancienne colonne texte « Situations »
+async function initSituations(){
+  const avant = await grist.docApi.fetchTable('Dispositifs');
+  if('SituationsLiees' in avant) return;                 // déjà fait : les suppressions ne sont jamais annulées
+  await ensureTable('Situations', [['Nom','Text']]);
+  const textes = avant.id.map((id,i) => ({id, l:String(avant.Situations?.[i]||'').split(/[,;\n]/).map(x=>x.trim()).filter(Boolean)}));
+  const lire = async () => { const t = await grist.docApi.fetchTable('Situations'); return new Map(t.id.map((id,i) => [plain(t.Nom[i]), id])); };
+  let ids = await lire();
+  const neufs = new Map();
+  [...SITUATIONS_DEPART, ...textes.flatMap(x => x.l)].forEach(n => { if(!ids.has(plain(n)) && !neufs.has(plain(n))) neufs.set(plain(n), n); });
+  if(neufs.size) await grist.docApi.applyUserActions([['BulkAddRecord','Situations', Array(neufs.size).fill(null), {Nom:[...neufs.values()]}]]);
+  ids = await lire();
+  await ensureTable('Dispositifs', [['SituationsLiees','RefList:Situations']]);
+  const maj = textes.filter(x => x.l.length).map(x => ['UpdateRecord','Dispositifs',x.id,{SituationsLiees:['L', ...new Set(x.l.map(n => ids.get(plain(n))))]}]);
+  if(maj.length) await grist.docApi.applyUserActions(maj);
+}
 function sitPage(){
-  const m = new Map();   // clé sans accents -> libellé et dispositifs
-  D.dispositifs.forEach(d => sitsDe(d).forEach(x => { const k = plain(x); if(!m.has(k)) m.set(k,{lib:x, ds:new Set()}); m.get(k).ds.add(d); }));
-  if(!m.size) return `<p class="empty">${svg('search')} Aucune situation renseignée.${CONSULT?'':'<br>Complète le champ « Situations » des dispositifs.'}</p>`;
-  const cur = m.get(S.sit);
-  return `<h2>Quelle est la situation ?</h2><div class="chips">${[...m].sort((a,b)=>a[1].lib.localeCompare(b[1].lib,'fr')).map(([k,v]) =>
-      `<button class="chip o ${S.sit===k?'sel':''}" data-a="sit" data-k="${esc(k)}">${esc(v.lib)} (${v.ds.size})</button>`).join('')}</div>
-    ${cur ? listeDisp([...cur.ds]) : ''}`;
+  const ajout = CONSULT?'':`<div class="bar"><button class="btn" data-a="sitadd">${svg('plus')} Nouvelle situation</button></div>`;
+  if(!D.situations.length) return ajout + `<p class="empty">${svg('search')} Aucune situation pour le moment.</p>`;
+  const de = id => D.dispositifs.filter(d => L(d.SituationsLiees).includes(id));
+  const cur = get('situations', S.sit);
+  // en consultation, les situations sans dispositif sont masquées
+  const liste = D.situations.filter(x => !CONSULT || de(x.id).length);
+  return `<h2>Quelle est la situation ?</h2>${ajout}<div class="chips">${liste.map(x =>
+      `<button class="chip o ${S.sit===x.id?'sel':''}" data-a="sit" data-i="${x.id}">${esc(x.Nom)} (${de(x.id).length})</button>`).join('')}</div>
+    ${!cur ? '' : `<h3>${esc(cur.Nom)}</h3>${CONSULT?'':`<div class="bar"><button class="btn" data-a="edit" data-t="situations" data-i="${cur.id}">${svg('edit')} Renommer</button><button class="btn d" data-a="del" data-t="situations" data-i="${cur.id}">${svg('trash')}</button></div>`}
+    ${de(cur.id).length ? listeDisp(de(cur.id)) : '<p class="mu">Aucun dispositif relié. Coche cette situation dans la fiche d\'un dispositif.</p>'}`}`;
 }
 
 // ---------- Résultats de recherche ----------
@@ -529,9 +559,11 @@ function dispBody(d){
   const u = safeUrl(d.Lien);
   const ts = L(d.Themes).map(i=>get('themes',i)).filter(Boolean);
   const ps = L(d.Partenaires).map(i=>get('partenaires',i)).filter(Boolean);
+  const sits = L(d.SituationsLiees).map(i=>get('situations',i)).filter(Boolean);
   return `${verifBloc('dispositifs',d)}${d.Description?`<div class="ln">${esc(d.Description)}</div>`:''}
     <div class="pb">${fld(svg('people')+' Public concerné',d.Public)}${fld(svg('check')+" Conditions d'accès",d.Conditions)}${fld(svg('compass')+' Démarche',d.Demarche)}${fld(svg('doc')+' Pièces à fournir',d.Pieces)}${fld(svg('euro')+' Coût / financement',d.Cout)}${fld(svg('map')+' Territoire',d.Zone)}</div>
     ${u?`<div class="ln">${svg('link')} <a href="${esc(u)}" target="_blank" rel="noopener">${esc(d.Lien)}</a></div>`:''}
+    ${sits.length?`<div class="sub">${svg('people')} Situations</div><div class="chips">${sits.map(x=>`<span class="chip">${esc(x.Nom)}</span>`).join('')}</div>`:''}
     ${ts.length?`<div class="chips">${ts.map(t=>tag(t,1)).join('')}</div>`:''}
     ${ps.length?`<div class="sub">${svg('building')} Partenaires</div><div class="chips">${ps.map(x=>refChip('partenaires',x)).join('')}</div>`:''}
     ${docsBlock(D.documents.filter(x => x.Dispositif===d.id),'Dispositif',d.id)}
@@ -615,7 +647,7 @@ function detailHtml(){
     if(kind==='refs'){
       const ids = (type==='partenaires' && k==='Themes') ? themesOfPart(r) : L(r[k]);
       const items = ids.map(i=>get(x,i)).filter(Boolean);
-      return items.length ? `<div class="info"><span>${lab}</span><div class="chips">${items.map(o => x==='themes'?tag(o,1):refChip(x,o)).join('')}</div></div>` : '';
+      return items.length ? `<div class="info"><span>${lab}</span><div class="chips">${items.map(o => x==='themes'?tag(o,1):x==='situations'?`<span class="chip">${esc(o.Nom)}</span>`:refChip(x,o)).join('')}</div></div>` : '';
     }
     const v = r[k]; if(!v) return '';
     let h = esc(v);
@@ -641,7 +673,7 @@ function formHtml(){
   const fields = SCHEMA[type].f.map(([k,kind,lab,x]) => {
     const v = r[k] ?? '';
     if(kind==='refs')
-      return `<label>${lab}</label><div class="chips">${D[x].map(o => `<button type="button" class="chip o ${sel[k].has(o.id)?'sel':''}" data-a="tog" data-k="${k}" data-i="${o.id}">${x==='themes'?ico(o.Icone)+' '+esc(o.Nom):esc(o.Nom)}</button>`).join('')||'<em>Aucun élément à relier</em>'}</div>`;
+      return `<label>${lab}</label><div class="chips" ${x==='situations'?'id="sitbox"':''}>${D[x].map(o => `<button type="button" class="chip o ${sel[k].has(o.id)?'sel':''}" data-a="tog" data-k="${k}" data-i="${o.id}">${x==='themes'?ico(o.Icone)+' '+esc(o.Nom):esc(o.Nom)}</button>`).join('')||'<em>Aucun élément à relier</em>'}</div>${x==='situations'?`<div class="bar"><input id="newsit" type="text" placeholder="Nouvelle situation"><button type="button" class="btn" data-a="newsit">${svg('plus')} Ajouter</button></div>`:''}`;
     if(kind==='icon'){
       const cur = iconKey(v) || (v ? '' : 'pin');
       return `<label>${lab}</label><input type="hidden" id="f_${k}" value="${esc(v || 'svg:pin')}">
@@ -656,7 +688,7 @@ function formHtml(){
     if(kind==='color') return `<label>${lab}</label><input type="color" id="f_${k}" value="${/^#[0-9a-f]{6}$/i.test(v)?v:'#5b5bd6'}">`;
     return `<label>${lab}</label><input type="${kind}" id="f_${k}" value="${esc(v)}">`;
   }).join('');
-  return `<div class="ov"><div class="pan"><h2>${id?svg('edit')+' Modifier':svg('spark')+' Nouveau'} ${type==='themes'?'thème':type==='partenaires'?'partenaire':'dispositif'}</h2>${fields}
+  return `<div class="ov"><div class="pan"><h2>${id?svg('edit')+' Modifier':svg('spark')+' Nouveau'} ${type==='themes'?'thème':type==='partenaires'?'partenaire':type==='situations'?'élément : situation':'dispositif'}</h2>${fields}
     <div class="bar" style="margin-top:20px"><button class="btn" data-a="cancel">Annuler</button><button class="btn p" data-a="save">${svg('save')} Enregistrer</button></div></div></div>`;
 }
 
@@ -768,12 +800,27 @@ document.addEventListener('click', async e => {
   if(a==='tv'){ S.tv=el.dataset.v; return render(); }
   if(a==='part'){ S.openP=i; render(); return window.scrollTo(0,0); }
   if(a==='partback'){ S.openP=null; return render(); }
-  if(a==='sit'){ S.sit = S.sit===el.dataset.k ? null : el.dataset.k; return render(); }
+  if(a==='sit'){ S.sit = S.sit===i ? null : i; return render(); }
+  if(a==='sitadd') return openForm('situations', null);
+  if(a==='newsit'){
+    const champ = $('#newsit'), nom = champ.value.trim(); if(!nom) return;
+    let o = D.situations.find(x => plain(x.Nom)===plain(nom));
+    try{
+      if(!o){
+        const r = await grist.docApi.applyUserActions([['AddRecord','Situations',null,{Nom:nom}]]);
+        o = {id:r.retValues[0], Nom:nom}; D.situations.push(o);
+      }
+    }catch(e){ return toast('Erreur : '+e.message); }
+    const sel = S.form.sel.SituationsLiees; sel.add(o.id);     // le formulaire n'est pas redessiné : la saisie est conservée
+    const box = $('#sitbox'); box.querySelector('em')?.remove();
+    let c = box.querySelector(`[data-i="${o.id}"]`);
+    if(!c){ box.insertAdjacentHTML('beforeend', `<button type="button" class="chip o" data-a="tog" data-k="SituationsLiees" data-i="${o.id}">${esc(o.Nom)}</button>`); c = box.lastElementChild; }
+    c.classList.add('sel'); champ.value=''; return;
+  }
   if(a==='old'){ S.old=true; return render(); }
   if(a==='verif'){
     try{
-      const n = new Date(), jour = Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())/1000;
-      await grist.docApi.applyUserActions([['UpdateRecord', SCHEMA[el.dataset.t].table, i, {DateVerif:jour}]]);
+      await grist.docApi.applyUserActions([['UpdateRecord', SCHEMA[el.dataset.t].table, i, {DateVerif:jourUTC()}]]);
       await load(); renderOverlay();
     }catch(e){ toast('Erreur : '+e.message); }
     return;
