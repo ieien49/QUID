@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>QUID</title>
+<title>Ma boussole sociale</title>
 <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
 <style>
 :root{--bg:#f6f4ff;--ink:#1f2340;--mut:#6b6f8d;--acc:#5b5bd6;--r:16px}
@@ -138,7 +138,7 @@ h1 svg.i{color:var(--acc)}
 </head>
 <body>
 <header>
-  <h1><span data-ic="compass"></span> Ma boussole sociale</h1>
+  <h1 data-a="home" title="Retour à l'accueil" style="cursor:pointer"><span data-ic="compass"></span> Ma boussole sociale</h1>
   <nav>
     <button class="tab" data-a="tab" data-v="themes"><span data-ic="tag"></span> Thèmes</button>
     <button class="tab" data-a="tab" data-v="partenaires"><span data-ic="building"></span> Partenaires</button>
@@ -734,7 +734,7 @@ document.addEventListener('click', async e => {
     S.detail = {type:'dispositifs', id: ok[Math.floor(Math.random()*ok.length)].id};
     return renderOverlay();
   }
-  if(a==='refresh') return load();
+  if(a==='home'){ Object.assign(S, {view:'themes', theme:null, openP:null, openD:null, detail:null, form:null, del:null, cfg:false, tv:'p', q:''}); $('#q').value=''; renderOverlay(); render(); window.scrollTo(0,0); return load(); }
   if(a==='dl') return dl(i, !!el.dataset.force);
   if(CONSULT) return;
   if(a==='adddoc'){
@@ -803,6 +803,19 @@ document.addEventListener('visibilitychange', () => {      // retour sur l'ongle
 });
 grist.onRecords(() => load());   // se déclenche si la table liée au widget change
 load();
+</script>
+<script>
+// Ajuste la roue à la hauteur visible (écrans d'ordinateur portable)
+(() => {
+  const zone = document.getElementById('main');
+  const fit = () => zone.querySelectorAll(':scope > .wheel').forEach(w => {
+    const haut = w.getBoundingClientRect().top + window.scrollY;
+    w.style.maxWidth = Math.max(360, window.innerHeight - haut - 16) + 'px';
+  });
+  new MutationObserver(fit).observe(zone, {childList: true});
+  window.addEventListener('resize', fit);
+  fit();
+})();
 </script>
 </body>
 </html>
