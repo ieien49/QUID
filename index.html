@@ -147,7 +147,6 @@ h1 svg.i{color:var(--acc)}
   </nav>
   <input id="q" placeholder="Rechercher…">
   <button class="btn p" data-a="add" id="addb"><span data-ic="plus"></span> Ajouter</button>
-  <button class="btn" data-a="adddoc" id="adddocb"><span data-ic="clip"></span> Document</button>
   <button class="btn" data-a="cfg" id="cfgb" title="Adresse du formulaire d'ajout de document"><span data-ic="gear"></span></button>
   <button class="btn" data-a="refresh" title="Rafraîchir"><span data-ic="refresh"></span></button>
 </header>
@@ -670,10 +669,10 @@ function detailHtml(){
 
 function formHtml(){
   const {type,id,sel} = S.form, r = id ? get(type,id) : {};
-  const fields = SCHEMA[type].f.map(([k,kind,lab,x]) => {
+  const champ = ([k,kind,lab,x]) => {
     const v = r[k] ?? '';
     if(kind==='refs')
-      return `<label>${lab}</label><div class="chips" ${x==='situations'?'id="sitbox"':''}>${D[x].map(o => `<button type="button" class="chip o ${sel[k].has(o.id)?'sel':''}" data-a="tog" data-k="${k}" data-i="${o.id}">${x==='themes'?ico(o.Icone)+' '+esc(o.Nom):esc(o.Nom)}</button>`).join('')||'<em>Aucun élément à relier</em>'}</div>${x==='situations'?`<div class="bar"><input id="newsit" type="text" placeholder="Nouvelle situation"><button type="button" class="btn" data-a="newsit">${svg('plus')} Ajouter</button></div>`:''}`;
+      return `<label>${lab}</label><div class="chips" id="box_${x}">${D[x].map(o => `<button type="button" class="chip o ${sel[k].has(o.id)?'sel':''}" data-a="tog" data-k="${k}" data-i="${o.id}">${x==='themes'?ico(o.Icone)+' '+esc(o.Nom):esc(o.Nom)}</button>`).join('')||'<em>Aucun élément à relier</em>'}</div>${x==='situations'||x==='partenaires'?`<div class="bar"><input id="new_${x}" type="text" placeholder="${x==='situations'?'Nouvelle situation':'Nouveau partenaire (nom)'}"><button type="button" class="btn" data-a="newref" data-k="${k}" data-x="${x}">${svg('plus')} Créer</button></div>`:''}`;
     if(kind==='icon'){
       const cur = iconKey(v) || (v ? '' : 'pin');
       return `<label>${lab}</label><input type="hidden" id="f_${k}" value="${esc(v || 'svg:pin')}">
@@ -687,7 +686,12 @@ function formHtml(){
     }
     if(kind==='color') return `<label>${lab}</label><input type="color" id="f_${k}" value="${/^#[0-9a-f]{6}$/i.test(v)?v:'#5b5bd6'}">`;
     return `<label>${lab}</label><input type="${kind}" id="f_${k}" value="${esc(v)}">`;
-  }).join('');
+  };
+  const court = {dispositifs:['Nom','Description','Themes','Partenaires','SituationsLiees'], partenaires:['Nom','Themes','Telephone','Email','SiteWeb']}[type];
+  const tous = SCHEMA[type].f;
+  const fields = !court ? tous.map(champ).join('')
+    : court.map(k => champ(tous.find(f => f[0]===k))).join('')
+      + `<details ${id?'open':''} style="margin-top:14px"><summary class="btn">Compléter la fiche</summary>${tous.filter(f => !court.includes(f[0])).map(champ).join('')}</details>`;
   return `<div class="ov"><div class="pan"><h2>${id?svg('edit')+' Modifier':svg('spark')+' Nouveau'} ${type==='themes'?'thème':type==='partenaires'?'partenaire':type==='situations'?'élément : situation':'dispositif'}</h2>${fields}
     <div class="bar" style="margin-top:20px"><button class="btn" data-a="cancel">Annuler</button><button class="btn p" data-a="save">${svg('save')} Enregistrer</button></div></div></div>`;
 }
@@ -740,13 +744,25 @@ async function saveDoc(btn){
   }
 }
 
+function menuHtml(){
+  const ctx = [S.openP && get('partenaires',S.openP)?.Nom, S.theme && get('themes',S.theme)?.Nom, S.view==='situations' && get('situations',S.sit)?.Nom].filter(Boolean);
+  const b = (attrs,ic,lab,aide) => `<button class="ligne" ${attrs}><b>${svg(ic)} ${lab}</b><span>${aide}</span></button>`;
+  return `<div class="ov c" data-a="menuno"><div class="pan sm"><h3>Que voulez-vous ajouter ?</h3>
+    ${ctx.length?`<p class="mu">Sera rattaché à : ${esc(ctx.join(' · '))}</p>`:''}
+    ${b('data-a="new" data-t="dispositifs"','list','Un dispositif','une aide, un service')}
+    ${b('data-a="new" data-t="partenaires"','building','Un partenaire','une structure à contacter')}
+    ${b('data-a="adddoc"','clip','Un document','fichier ou lien, nouvel onglet')}
+    ${b('data-a="new" data-t="themes"','tag','Un thème','une nouvelle entrée sur la roue')}
+    <div class="bar" style="margin-top:14px"><button class="btn" data-a="menuno">Annuler</button></div></div></div>`;
+}
 function renderOverlay(){
   const o = $('#ov');
   if(S.del){
     const r = get(S.del.type, S.del.id);
     o.innerHTML = r ? `<div class="ov c"><div class="pan sm"><h3>Supprimer « ${esc(r.Nom)} » ?</h3><p>Action définitive.</p>
       <div class="bar"><button class="btn" data-a="delno">Annuler</button><button class="btn d" data-a="delok">Supprimer</button></div></div></div>` : '';
-  } else if(S.form) o.innerHTML = S.form.type==='documents' ? docFormHtml() : formHtml();
+  } else if(S.menu) o.innerHTML = menuHtml();
+  else if(S.form) o.innerHTML = S.form.type==='documents' ? docFormHtml() : formHtml();
   else if(S.cfg){
     o.innerHTML = `<div class="ov c"><div class="pan sm"><h3>${svg('gear')} Formulaire d'ajout de document</h3>
       <label>Adresse du formulaire Grist (lien de partage)</label>
@@ -763,7 +779,8 @@ function openForm(type,id){
   const r = id ? get(type,id) : {};
   const sel = {};
   SCHEMA[type].f.filter(f=>f[1]==='refs').forEach(([k]) => {
-    sel[k] = new Set(id ? L(r[k]) : (k==='Themes' && S.theme ? [S.theme] : []));
+    const ctx = k==='Themes' ? S.theme : k==='Partenaires' ? S.openP : k==='SituationsLiees' && S.view==='situations' ? S.sit : null;
+    sel[k] = new Set(id ? L(r[k]) : (ctx ? [ctx] : []));
   });
   S.form = {type,id,sel};
   renderOverlay();
@@ -791,6 +808,7 @@ async function remove(){
 }
 
 // ---------- Événements ----------
+['input','change'].forEach(ev => document.addEventListener(ev, e => { if(S.form && e.target.closest('#ov') && e.target.id!=='pkq') S.form.dirty = true; }));
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-a]'); if(!el) return;
   const a = el.dataset.a;
@@ -802,19 +820,21 @@ document.addEventListener('click', async e => {
   if(a==='partback'){ S.openP=null; return render(); }
   if(a==='sit'){ S.sit = S.sit===i ? null : i; return render(); }
   if(a==='sitadd') return openForm('situations', null);
-  if(a==='newsit'){
-    const champ = $('#newsit'), nom = champ.value.trim(); if(!nom) return;
-    let o = D.situations.find(x => plain(x.Nom)===plain(nom));
+  if(a==='newref'){          // crée une situation ou un partenaire sans quitter le formulaire
+    const x = el.dataset.x, k = el.dataset.k, champ = $('#new_'+x), nom = champ.value.trim(); if(!nom) return;
+    let o = D[x].find(v => plain(v.Nom)===plain(nom));
     try{
       if(!o){
-        const r = await grist.docApi.applyUserActions([['AddRecord','Situations',null,{Nom:nom}]]);
-        o = {id:r.retValues[0], Nom:nom}; D.situations.push(o);
+        const f = {Nom:nom};
+        if(x==='partenaires') f.Themes = ['L', ...S.form.sel.Themes];
+        const r = await grist.docApi.applyUserActions([['AddRecord',SCHEMA[x].table,null,f]]);
+        o = {...f, id:r.retValues[0]}; D[x].push(o);
       }
     }catch(e){ return toast('Erreur : '+e.message); }
-    const sel = S.form.sel.SituationsLiees; sel.add(o.id);     // le formulaire n'est pas redessiné : la saisie est conservée
-    const box = $('#sitbox'); box.querySelector('em')?.remove();
+    S.form.sel[k].add(o.id); S.form.dirty = true;        // le formulaire n'est pas redessiné : la saisie est conservée
+    const box = $('#box_'+x); box.querySelector('em')?.remove();
     let c = box.querySelector(`[data-i="${o.id}"]`);
-    if(!c){ box.insertAdjacentHTML('beforeend', `<button type="button" class="chip o" data-a="tog" data-k="SituationsLiees" data-i="${o.id}">${esc(o.Nom)}</button>`); c = box.lastElementChild; }
+    if(!c){ box.insertAdjacentHTML('beforeend', `<button type="button" class="chip o" data-a="tog" data-k="${k}" data-i="${o.id}">${esc(o.Nom)}</button>`); c = box.lastElementChild; }
     c.classList.add('sel'); champ.value=''; return;
   }
   if(a==='old'){ S.old=true; return render(); }
@@ -836,13 +856,14 @@ document.addEventListener('click', async e => {
     return;
   }
   if(a==='open'){ S.detail={type:el.dataset.t,id:i}; return renderOverlay(); }
-  if(a==='home'){ Object.assign(S, {view:'themes', theme:null, openP:null, openD:null, detail:null, form:null, del:null, cfg:false, tv:'p', q:'', sit:null, old:false}); $('#q').value=''; renderOverlay(); render(); window.scrollTo(0,0); return load(); }
+  if(a==='home'){ Object.assign(S, {view:'themes', theme:null, openP:null, openD:null, detail:null, form:null, del:null, cfg:false, menu:false, tv:'p', q:'', sit:null, old:false}); $('#q').value=''; renderOverlay(); render(); window.scrollTo(0,0); return load(); }
   if(a==='dl') return dl(i, !!el.dataset.force);
   if(CONSULT) return;
   if(a==='adddoc'){
+    S.menu=false; renderOverlay();
     if(!FORM_URL){ S.cfg = true; return renderOverlay(); }
     PENDING = true;                              // rafraîchissement automatique au retour sur le widget
-    return void window.open(FORM_URL, '_blank');
+    return void window.open(S.openP ? formLink({Partenaire:S.openP}) : FORM_URL, '_blank');
   }
   if(a==='cfg'){ S.cfg = true; return renderOverlay(); }
   if(a==='cfgno'){ S.cfg = false; return renderOverlay(); }
@@ -868,13 +889,19 @@ document.addEventListener('click', async e => {
   if(a==='docedit'){ S.form = {type:'documents', id:i}; return renderOverlay(); }
   if(a==='docdel'){ S.del = {type:'documents', id:i}; return renderOverlay(); }
   if(a==='docsave') return saveDoc(el);
-  if(a==='add') return openForm(S.view==='situations' ? 'dispositifs' : S.view, null);
+  if(a==='add'){ S.menu = true; return renderOverlay(); }
+  if(a==='menuno'){ if(e.target!==el && el.tagName!=='BUTTON') return; S.menu=false; return renderOverlay(); }
+  if(a==='new'){ S.menu=false; S.detail=null; return openForm(el.dataset.t, null); }
   if(a==='edit') return openForm(el.dataset.t || S.detail.type, i ?? S.detail.id);
   if(a==='del'){ S.del = {type: el.dataset.t || S.detail.type, id: i ?? S.detail.id}; return renderOverlay(); }
   if(a==='delno'){ S.del=null; return renderOverlay(); }
   if(a==='delok') return remove();
-  if(a==='cancel'){ S.form=null; return renderOverlay(); }
+  if(a==='cancel'){
+    if(S.form.dirty && !el.dataset.sur){ el.dataset.sur = '1'; el.textContent = 'Abandonner la saisie ?'; return; }
+    S.form=null; return renderOverlay();
+  }
   if(a==='save') return save();
+  if((a==='pick' || a==='tog') && S.form) S.form.dirty = true;
   if(a==='pick'){
     $('#f_'+el.dataset.k).value = 'svg:'+el.dataset.v;
     el.closest('.pkbox').querySelectorAll('.pk').forEach(b => { b.classList.toggle('sel', b===el); b.setAttribute('aria-pressed', b===el); });
@@ -896,7 +923,7 @@ document.addEventListener('keydown', e => {      // Échap ferme la fenêtre de 
   if(e.key==='Escape' && S.detail && !S.form && !S.del && !S.cfg){ S.detail=null; renderOverlay(); }
 });
 $('#q').addEventListener('input', e => { S.q = e.target.value; S.openP = null; render(); });
-if(CONSULT) ['#addb','#adddocb','#cfgb'].forEach(x => $(x).remove());
+if(CONSULT) ['#addb','#cfgb'].forEach(x => $(x).remove());
 
 grist.ready({requiredAccess:'full'});
 grist.onOptions(o => { OPT_URL = (o && o.formUrl) || ''; if(!FORM_URL) FORM_URL = OPT_URL; });
