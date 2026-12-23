@@ -143,9 +143,9 @@ h1 svg.i{color:var(--acc)}
     <button class="tab" data-a="tab" data-v="themes"><span data-ic="tag"></span> Thèmes</button>
     <button class="tab" data-a="tab" data-v="partenaires"><span data-ic="building"></span> Partenaires</button>
     <button class="tab" data-a="tab" data-v="dispositifs"><span data-ic="list"></span> Dispositifs</button>
+    <button class="tab" data-a="tab" data-v="situations"><span data-ic="people"></span> Situations</button>
   </nav>
   <input id="q" placeholder="Rechercher…">
-  <button class="btn" data-a="rand"><span data-ic="dice"></span> Surprends-moi</button>
   <button class="btn p" data-a="add" id="addb"><span data-ic="plus"></span> Ajouter</button>
   <button class="btn" data-a="adddoc" id="adddocb"><span data-ic="clip"></span> Document</button>
   <button class="btn" data-a="cfg" id="cfgb" title="Adresse du formulaire d'ajout de document"><span data-ic="gear"></span></button>
@@ -309,6 +309,7 @@ const SCHEMA = {
     ['Statut','select','Statut',['Actif','Suspendu','Terminé']],
     ['Description','area','Description'],
     ['Public','area','Public concerné'],
+    ['Situations','area','Situations (séparées par des virgules)'],
     ['Conditions','area','Conditions d\'accès'],
     ['Demarche','area','Démarche / comment y accéder'],
     ['Pieces','area','Pièces à fournir'],
@@ -320,9 +321,9 @@ const SCHEMA = {
 };
 
 const D = {themes:[], partenaires:[], dispositifs:[], documents:[], parametres:[]};
-let ATT = {}, docsReady = false, paramReady = false, FORM_URL = '', OPT_URL = '', PENDING = false;
+let ATT = {}, docsReady = false, verifReady = false, paramReady = false, FORM_URL = '', OPT_URL = '', PENDING = false;
 const FORM_KEY = 'formulaire_documents';   // clé dans la table Parametres
-const S = {tv:'p', view:'themes', theme:null, q:'', detail:null, form:null, del:null, openP:null, openD:null};
+const S = {tv:'p', view:'themes', theme:null, q:'', detail:null, form:null, del:null, openP:null, openD:null, sit:null, old:false};
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -336,7 +337,11 @@ const dispOfPart  = p => D.dispositifs.filter(d => L(d.Partenaires).includes(p.i
 const themesOfPart = p => [...new Set([...L(p.Themes), ...dispOfPart(p).flatMap(d => L(d.Themes))])];
 const dispOfTheme = tid => D.dispositifs.filter(d => L(d.Themes).includes(tid));
 const partOfTheme = tid => D.partenaires.filter(p => themesOfPart(p).includes(tid));
-const match = (r, fields) => !S.q || fields.map(f => r[f] ?? '').join(' ').toLowerCase().includes(S.q.toLowerCase());
+// Recherche : sans accents ni majuscules, tous les mots saisis doivent être présents
+const plain = t => norm(String(t ?? '')).replace(/œ/g,'oe').replace(/’/g,"'");
+const match = (r, fields) => { const h = plain(fields.map(f => r[f] ?? '').join(' ')); return plain(S.q).split(/\s+/).every(m => h.includes(m)); };
+const F = {themes:['Nom','Description'], partenaires:['Nom','Type','Commune','Adresse','Contact','Notes'],
+  dispositifs:['Nom','Description','Public','Situations','Conditions','Zone']};
 
 // ---------- Chargement ----------
 function rows(t){
@@ -345,6 +350,13 @@ function rows(t){
 }
 async function load(){
   try{
+    if(!verifReady && !CONSULT){
+      try{
+        await ensureTable('Partenaires', [['DateVerif','Date']]);
+        await ensureTable('Dispositifs', [['DateVerif','Date'],['Situations','Text']]);
+        verifReady = true;
+      }catch(e){ console.warn('Colonnes DateVerif / Situations non créées', e); }
+    }
     const [t,p,d] = await Promise.all(['Themes','Partenaires','Dispositifs'].map(n => grist.docApi.fetchTable(n)));
     D.themes = rows(t);
     D.partenaires = rows(p).sort((a,b)=>(a.Nom||'').localeCompare(b.Nom||''));
@@ -363,6 +375,44 @@ async function load(){
   }catch(e){
     $('#main').innerHTML = `<p class="empty">${svg('alert')} Impossible de lire les tables Themes, Partenaires, Dispositifs.<br>Vérifie leurs noms et l'accès « Accès complet au document ».<br><small>${esc(e.message)}</small></p>`;
   }
+}
+
+// ---------- Fraîcheur ----------
+const VERIF_MOIS = 6;
+const perime = r => { const l = new Date(); l.setMonth(l.getMonth()-VERIF_MOIS); return !r.DateVerif || r.DateVerif*1000 < l.getTime(); };
+const aVerifier = () => ['partenaires','dispositifs'].flatMap(type => D[type].filter(perime).map(r => ({type, r})))
+  .sort((a,b) => (a.r.DateVerif||0) - (b.r.DateVerif||0));
+const dateVerif = r => r.DateVerif ? 'Vérifié le '+new Date(r.DateVerif*1000).toLocaleDateString('fr-FR',{timeZone:'UTC'}) : 'Jamais vérifié';
+const verifBloc = (type,r) => `<div class="bar" style="margin-top:12px"><span class="badge ${perime(r)?'x':''}">${esc(dateVerif(r))}</span>
+  ${CONSULT?'':`<button class="btn" data-a="verif" data-t="${type}" data-i="${r.id}">${svg('check')} Vérifié aujourd'hui</button>`}</div>`;
+const ligneFiche = (type,r,info) => `<button class="ligne" data-a="open" data-t="${type}" data-i="${r.id}"><b>${esc(r.Nom)}</b><span>${esc(info)}</span></button>`;
+function oldPage(){
+  const l = aVerifier();
+  return `<div class="bar"><button class="btn" data-a="home">${svg('back')} Accueil</button></div>
+    <h2>Fiches à vérifier (${l.length})</h2><p>Jamais vérifiées, ou depuis plus de ${VERIF_MOIS} mois.</p>
+    ${l.map(x => ligneFiche(x.type, x.r, (x.type==='partenaires'?'Partenaire':'Dispositif')+' · '+dateVerif(x.r))).join('')}`;
+}
+
+// ---------- Situations ----------
+const sitsDe = d => String(d.Situations||'').split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
+function sitPage(){
+  const m = new Map();   // clé sans accents -> libellé et dispositifs
+  D.dispositifs.forEach(d => sitsDe(d).forEach(x => { const k = plain(x); if(!m.has(k)) m.set(k,{lib:x, ds:new Set()}); m.get(k).ds.add(d); }));
+  if(!m.size) return `<p class="empty">${svg('search')} Aucune situation renseignée.${CONSULT?'':'<br>Complète le champ « Situations » des dispositifs.'}</p>`;
+  const cur = m.get(S.sit);
+  return `<h2>Quelle est la situation ?</h2><div class="chips">${[...m].sort((a,b)=>a[1].lib.localeCompare(b[1].lib,'fr')).map(([k,v]) =>
+      `<button class="chip o ${S.sit===k?'sel':''}" data-a="sit" data-k="${esc(k)}">${esc(v.lib)} (${v.ds.size})</button>`).join('')}</div>
+    ${cur ? listeDisp([...cur.ds]) : ''}`;
+}
+
+// ---------- Résultats de recherche ----------
+function searchPage(){
+  const bloc = (titre,html) => html ? `<h3>${titre}</h3>${html}` : '';
+  const ts = D.themes.filter(t => match(t,F.themes)), ds = D.dispositifs.filter(d => match(d,F.dispositifs)), ps = D.partenaires.filter(p => match(p,F.partenaires));
+  if(!ts.length && !ds.length && !ps.length) return `<p class="empty">${svg('search')} Aucun résultat pour « ${esc(S.q.trim())} ».</p>`;
+  return bloc(`Thèmes (${ts.length})`, ts.length ? `<div class="chips">${ts.map(t=>tag(t,1)).join('')}</div>` : '')
+    + bloc(`Dispositifs (${ds.length})`, ds.length ? listeDisp(ds) : '')
+    + bloc(`Partenaires (${ps.length})`, ps.map(p => ligneFiche('partenaires', p, p.Commune||p.Type||'')).join(''));
 }
 
 // ---------- Rendu ----------
@@ -479,7 +529,7 @@ function dispBody(d){
   const u = safeUrl(d.Lien);
   const ts = L(d.Themes).map(i=>get('themes',i)).filter(Boolean);
   const ps = L(d.Partenaires).map(i=>get('partenaires',i)).filter(Boolean);
-  return `${d.Description?`<div class="ln">${esc(d.Description)}</div>`:''}
+  return `${verifBloc('dispositifs',d)}${d.Description?`<div class="ln">${esc(d.Description)}</div>`:''}
     <div class="pb">${fld(svg('people')+' Public concerné',d.Public)}${fld(svg('check')+" Conditions d'accès",d.Conditions)}${fld(svg('compass')+' Démarche',d.Demarche)}${fld(svg('doc')+' Pièces à fournir',d.Pieces)}${fld(svg('euro')+' Coût / financement',d.Cout)}${fld(svg('map')+' Territoire',d.Zone)}</div>
     ${u?`<div class="ln">${svg('link')} <a href="${esc(u)}" target="_blank" rel="noopener">${esc(d.Lien)}</a></div>`:''}
     ${ts.length?`<div class="chips">${ts.map(t=>tag(t,1)).join('')}</div>`:''}
@@ -504,8 +554,8 @@ function cardD(d){
 }
 
 function tiles(){
-  const ts = D.themes.filter(t => match(t,['Nom','Description']));
-  const stats = `<p class="stats">${svg('list')} ${D.dispositifs.length} dispositifs · ${svg('building')} ${D.partenaires.length} partenaires · ${svg('tag')} ${D.themes.length} thèmes — par où veux-tu commencer ?</p>`;
+  const ts = D.themes;
+  const stats = `<p class="stats">${svg('list')} ${D.dispositifs.length} dispositifs · ${svg('building')} ${D.partenaires.length} partenaires · ${svg('tag')} ${D.themes.length} thèmes — par où veux-tu commencer ?${!CONSULT && aVerifier().length ? ` <button class="chip o" data-a="old">${aVerifier().length} fiches à vérifier</button>` : ''}</p>`;
   if(!ts.length) return stats + empty();
   const n = ts.length, R = 37;
   const d = Math.max(11, Math.min(20, Math.floor(R*2*Math.PI/n*.92)));
@@ -519,14 +569,14 @@ function tiles(){
       <div class="bub">${CONSULT?'':`<button class="ed" title="Modifier" data-a="edit" data-t="themes" data-i="${t.id}">${svg('edit')}</button>`}
         <span class="ico">${ico(t.Icone)}</span><span class="nm">${esc(t.Nom)}</span><span class="bdg">${nd}</span></div></div>`;
   }).join('');
-  return stats + `<div class="wheel">${nodes}<div class="hub" data-a="rand" title="Surprends-moi"><span>${svg('compass')}</span><b>QUID</b></div></div>`;
+  return stats + `<div class="wheel">${nodes}<div class="hub" style="cursor:default"><span>${svg('compass')}</span><b>QUID</b></div></div>`;
 }
 
 function themePage(){
   const t = get('themes', S.theme);
   if(!t){ S.theme=null; return tiles(); }
-  const ds = dispOfTheme(t.id).filter(d => match(d,['Nom','Description','Public']));
-  const ps = partOfTheme(t.id).filter(p => match(p,['Nom','Type','Commune']));
+  const ds = dispOfTheme(t.id).filter(d => match(d,F.dispositifs));
+  const ps = partOfTheme(t.id).filter(p => match(p,F.partenaires));
   return `<div class="bar"><button class="btn" data-a="back">${svg('back')} Tous les thèmes</button>
     ${CONSULT?'':`<button class="btn" data-a="edit" data-t="themes" data-i="${t.id}">${svg('edit')} Modifier ce thème</button><button class="btn d" data-a="del" data-t="themes" data-i="${t.id}">${svg('trash')}</button>`}</div>
     <h2 style="color:${col(t)}">${ico(t.Icone)} ${esc(t.Nom)}</h2><p>${esc(t.Description)}</p>
@@ -545,14 +595,15 @@ function listView(type){
   const bar = `<div class="chips">${D.themes.map(t => `<button class="chip o ${S.theme===t.id?'sel':''}" data-a="filter" data-i="${t.id}">${ico(t.Icone)} ${esc(t.Nom)}</button>`).join('')}</div>`;
   let rs = D[type];
   if(S.theme) rs = rs.filter(r => type==='partenaires' ? themesOfPart(r).includes(S.theme) : L(r.Themes).includes(S.theme));
-  rs = rs.filter(r => match(r, type==='partenaires' ? ['Nom','Type','Commune','Adresse'] : ['Nom','Description','Public']));
+  rs = rs.filter(r => match(r, F[type]));
   return bar + (rs.length ? (type==='partenaires' ? bulles(rs) : `<div class="grid">${rs.map(cardD).join('')}</div>`) : empty());
 }
 
 function render(){
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.v===S.view));
   const fp = S.openP && get('partenaires', S.openP);
-  $('#main').innerHTML = fp ? partPage(fp) : S.view==='themes' ? (S.theme ? themePage() : tiles()) : listView(S.view);
+  $('#main').innerHTML = S.q.trim() ? searchPage() : fp ? partPage(fp) : S.old ? oldPage() : S.view==='situations' ? sitPage()
+    : S.view==='themes' ? (S.theme ? themePage() : tiles()) : listView(S.view);
   if(!S.form) renderOverlay();
 }
 
@@ -582,7 +633,7 @@ function detailHtml(){
   return `<div class="ov c" data-a="close"><div class="pan wide" role="dialog" aria-modal="true">
     <div class="bar"><button class="btn" data-a="close">${svg('x')} Fermer</button>
     ${CONSULT?'':`<button class="btn p" data-a="edit">${svg('edit')} Modifier</button><button class="btn d" data-a="del">${svg('trash')}</button>`}</div>
-    <h2>${svg(type==='partenaires'?'building':'list')} ${esc(r.Nom)}</h2><div class="cols">${rowsHtml}</div>${extra}${docs}</div></div>`;
+    <h2>${svg(type==='partenaires'?'building':'list')} ${esc(r.Nom)}</h2>${type==='themes'?'':verifBloc(type,r)}<div class="cols">${rowsHtml}</div>${extra}${docs}</div></div>`;
 }
 
 function formHtml(){
@@ -713,11 +764,21 @@ document.addEventListener('click', async e => {
   const a = el.dataset.a;
   const i = el.dataset.i ? +el.dataset.i : null;
   if(a==='close'){ if(e.target!==el) return; S.detail=null; return renderOverlay(); }
-  if(a==='tab'){ S.view=el.dataset.v; S.theme=null; S.openP=null; S.openD=null; S.q=''; $('#q').value=''; return render(); }
+  if(a==='tab'){ S.view=el.dataset.v; S.sit=null; S.old=false; S.theme=null; S.openP=null; S.openD=null; S.q=''; $('#q').value=''; return render(); }
   if(a==='tv'){ S.tv=el.dataset.v; return render(); }
   if(a==='part'){ S.openP=i; render(); return window.scrollTo(0,0); }
   if(a==='partback'){ S.openP=null; return render(); }
-  if(a==='theme'){ S.openP=null; S.tv='p'; S.view='themes'; S.theme=i; S.detail=null; return render(); }
+  if(a==='sit'){ S.sit = S.sit===el.dataset.k ? null : el.dataset.k; return render(); }
+  if(a==='old'){ S.old=true; return render(); }
+  if(a==='verif'){
+    try{
+      const n = new Date(), jour = Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())/1000;
+      await grist.docApi.applyUserActions([['UpdateRecord', SCHEMA[el.dataset.t].table, i, {DateVerif:jour}]]);
+      await load(); renderOverlay();
+    }catch(e){ toast('Erreur : '+e.message); }
+    return;
+  }
+  if(a==='theme'){ S.q=''; $('#q').value=''; S.old=false; S.openP=null; S.tv='p'; S.view='themes'; S.theme=i; S.detail=null; return render(); }
   if(a==='back'){ S.theme=null; return render(); }
   if(a==='filter'){ S.theme = S.theme===i ? null : i; return render(); }
   if(a==='toggle'){
@@ -728,13 +789,7 @@ document.addEventListener('click', async e => {
     return;
   }
   if(a==='open'){ S.detail={type:el.dataset.t,id:i}; return renderOverlay(); }
-  if(a==='rand'){
-    const ok = D.dispositifs.filter(d => (d.Statut||'Actif')==='Actif');
-    if(!ok.length) return toast('Aucun dispositif pour le moment');
-    S.detail = {type:'dispositifs', id: ok[Math.floor(Math.random()*ok.length)].id};
-    return renderOverlay();
-  }
-  if(a==='home'){ Object.assign(S, {view:'themes', theme:null, openP:null, openD:null, detail:null, form:null, del:null, cfg:false, tv:'p', q:''}); $('#q').value=''; renderOverlay(); render(); window.scrollTo(0,0); return load(); }
+  if(a==='home'){ Object.assign(S, {view:'themes', theme:null, openP:null, openD:null, detail:null, form:null, del:null, cfg:false, tv:'p', q:'', sit:null, old:false}); $('#q').value=''; renderOverlay(); render(); window.scrollTo(0,0); return load(); }
   if(a==='dl') return dl(i, !!el.dataset.force);
   if(CONSULT) return;
   if(a==='adddoc'){
@@ -766,7 +821,7 @@ document.addEventListener('click', async e => {
   if(a==='docedit'){ S.form = {type:'documents', id:i}; return renderOverlay(); }
   if(a==='docdel'){ S.del = {type:'documents', id:i}; return renderOverlay(); }
   if(a==='docsave') return saveDoc(el);
-  if(a==='add') return openForm(S.view, null);
+  if(a==='add') return openForm(S.view==='situations' ? 'dispositifs' : S.view, null);
   if(a==='edit') return openForm(el.dataset.t || S.detail.type, i ?? S.detail.id);
   if(a==='del'){ S.del = {type: el.dataset.t || S.detail.type, id: i ?? S.detail.id}; return renderOverlay(); }
   if(a==='delno'){ S.del=null; return renderOverlay(); }
