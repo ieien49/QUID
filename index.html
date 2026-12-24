@@ -156,6 +156,7 @@ h1 svg.i{color:var(--acc)}
   </nav>
   <input id="q" placeholder="Rechercher…">
   <span style="flex:1"></span>
+  <button class="btn" data-a="toutdep" id="terrb" style="display:none"></button>
   <button class="btn alerte" data-a="voirsig" id="sigb" style="display:none"></button>
   <button class="btn" data-a="editmode" id="editb">Modifier le contenu</button>
   <button class="btn p" data-a="add" id="addb"><span data-ic="plus"></span> Ajouter</button>
@@ -169,7 +170,13 @@ h1 svg.i{color:var(--acc)}
 <script>
 // Ajouter ?mode=consult à l'URL du widget = masque tout ce qui modifie (affichage seulement)
 const LECTURE = new URLSearchParams(location.search).get('mode') === 'consult';
-let CONSULT = true;      // vrai tant que « Modifier le contenu » n'est pas activé
+let CONSULT = true;
+// ?territoire=mauges : n'affiche que ce territoire et les fiches départementales
+const TERR = new URLSearchParams(location.search).get('territoire') || '';
+const TERRITOIRES = [['departement','Département'],['angers-sud','Angers-Sud'],['angers-centre','Angers-Centre'],['angers-ouest','Angers-Ouest'],
+  ['angers-est','Angers-Est'],['sud-loire','Sud-Loire'],['mauges','Mauges'],['saumurois','Grand-Saumurois'],['segre','Segré-en-Anjou-Bleu'],
+  ['haut-anjou','Haut-Anjou'],['choletais','Choletais'],['loir-bauge','Loir-Baugeois-Vallée']];
+let ALL = null;      // toutes les fiches, avant filtrage par territoire      // vrai tant que « Modifier le contenu » n'est pas activé
 const PAL = ['#5b5bd6','#e8590c','#0b9d8a','#d6336c','#2f9e44','#1c7ed6','#f08c00','#7048e8'];
 
 // ---------- Pictos SVG (dessin 24×24, deux tons) ----------
@@ -305,6 +312,7 @@ const SCHEMA = {
     ['Couleur','color','Couleur'],
     ['Description','area','Description']]},
   partenaires: {table:'Partenaires', f:[
+    ['Territoires','refs','Territoires concernés','territoires'],
     ['Nom','text','Nom'],
     ['Type','select','Type de structure',['Association','Collectivité','Service de l\'État','Organisme social (CAF, MSA…)','Établissement de santé','Autre']],
     ['Adresse','text','Adresse'],
@@ -318,6 +326,7 @@ const SCHEMA = {
     ['Notes','area','Notes'],
     ['Themes','refs','Thèmes','themes']]},
   dispositifs: {table:'Dispositifs', f:[
+    ['Territoires','refs','Territoires concernés','territoires'],
     ['Nom','text','Nom'],
     ['Statut','select','Statut',['Actif','Suspendu','Terminé']],
     ['Description','area','Description'],
@@ -333,7 +342,7 @@ const SCHEMA = {
     ['Partenaires','refs','Partenaires','partenaires']]}
 };
 
-const D = {signalements:[], situations:[], themes:[], partenaires:[], dispositifs:[], documents:[], parametres:[]};
+const D = {territoires:[], signalements:[], situations:[], themes:[], partenaires:[], dispositifs:[], documents:[], parametres:[]};
 let ATT = {}, docsReady = false, verifReady = false, paramReady = false, FORM_URL = '', OPT_URL = '', PENDING = false;
 const FORM_KEY = 'formulaire_documents';   // clé dans la table Parametres
 const S = {tv:'p', view:'themes', theme:null, q:'', detail:null, form:null, del:null, openP:null, openD:null, sit:null, old:false};
@@ -368,19 +377,24 @@ async function load(){
         await initSituations();
         await initMots();
         await ensureTable('Signalements', [['TypeFiche','Text'],['FicheId','Int'],['Fiche','Text'],['Commentaire','Text'],['Date','DateTime:Europe/Paris'],['Traite','Bool']]);
+        await initTerritoires();
         await initDateMaj();            // après la reprise des situations, pour ne pas dater toutes les fiches
         verifReady = true;
       }catch(e){ console.warn('Dates de mise à jour / situations non créées', e); }
     }
     const [t,p,d] = await Promise.all(['Themes','Partenaires','Dispositifs'].map(n => grist.docApi.fetchTable(n)));
     D.themes = rows(t);
+    try{ D.territoires = rows(await grist.docApi.fetchTable('Territoires')); }
+    catch(e){ D.territoires = []; }
     try{ D.signalements = rows(await grist.docApi.fetchTable('Signalements')); }
     catch(e){ D.signalements = []; }
     try{ D.situations = rows(await grist.docApi.fetchTable('Situations')).sort((a,b)=>(a.Nom||'').localeCompare(b.Nom||'','fr')); }
     catch(e){ D.situations = []; }
     D.partenaires = rows(p).sort((a,b)=>(a.Nom||'').localeCompare(b.Nom||''));
     D.dispositifs = rows(d).sort((a,b)=>(a.Nom||'').localeCompare(b.Nom||''));
-    D.dispositifs.forEach(d => d.SitNoms = L(d.SituationsLiees).map(i => get('situations',i)?.Nom || '').join(' '));
+    ALL = {partenaires:D.partenaires, dispositifs:D.dispositifs};
+    filtrer();
+    ALL.dispositifs.forEach(d => d.SitNoms = L(d.SituationsLiees).map(i => get('situations',i)?.Nom || '').join(' '));
     try{
       if(!docsReady){ try{ await ensureTable('Documents', DOC_COLS); docsReady = true; }catch(e){ console.warn('Structure Documents non mise à jour', e); } }
       D.documents = rows(await grist.docApi.fetchTable('Documents')).sort((a,b)=>(a.Nom||'').localeCompare(b.Nom||''));
@@ -395,6 +409,42 @@ async function load(){
   }catch(e){
     $('#main').innerHTML = `<p class="empty">${svg('alert')} Impossible de lire les tables Themes, Partenaires, Dispositifs.<br>Vérifie leurs noms et l'accès « Accès complet au document ».<br><small>${esc(e.message)}</small></p>`;
   }
+}
+
+// ---------- Territoires ----------
+// La colonne Codes (formule) sert aux règles d'accès Grist : "|mauges|", "|departement|"…
+async function initTerritoires(){
+  if('Codes' in await grist.docApi.fetchTable('Dispositifs') && 'Codes' in await grist.docApi.fetchTable('Partenaires')) return;
+  await ensureTable('Territoires', [['Nom','Text'],['Code','Text']]);
+  const t = await grist.docApi.fetchTable('Territoires');
+  const neufs = TERRITOIRES.filter(([c]) => !(t.Code||[]).includes(c));
+  if(neufs.length) await grist.docApi.applyUserActions([['BulkAddRecord','Territoires', neufs.map(()=>null), {Code:neufs.map(x=>x[0]), Nom:neufs.map(x=>x[1])}]]);
+  await ensureTable('Signalements', [['TerritoireCode','Text']]);
+  for(const table of ['Partenaires','Dispositifs']){
+    await ensureTable(table, [['Territoires','RefList:Territoires']]);
+    if(!('Codes' in await grist.docApi.fetchTable(table))) await grist.docApi.applyUserActions([['AddColumn', table, 'Codes',
+      {type:'Text', isFormula:true, formula:'"".join("|%s|" % t.Code for t in $Territoires)'}]]);
+  }
+}
+const codesDe = r => L(r?.Territoires).map(i => D.territoires.find(t => t.id===i)?.Code).filter(Boolean);
+const nomTerr = () => D.territoires.find(t => t.Code===TERR)?.Nom || TERR;
+function filtrer(){
+  if(!ALL) return;
+  for(const k of ['partenaires','dispositifs'])
+    D[k] = !TERR || S.tout ? ALL[k] : ALL[k].filter(r => codesDe(r).some(c => c===TERR || c==='departement'));
+}
+// Un référent de territoire ne modifie que les fiches propres à son seul territoire
+function peutModifier(type,r){
+  if(!TERR) return true;
+  if(type!=='partenaires' && type!=='dispositifs') return false;
+  const c = codesDe(r); return c.length===1 && c[0]===TERR;
+}
+const sansTerritoire = () => !ALL ? [] : ['partenaires','dispositifs'].flatMap(type => ALL[type].filter(r => !codesDe(r).length).map(r => ({type,r})));
+function affectation(){
+  const n = sansTerritoire().length;
+  return TERR || !n || !D.territoires.length ? '' : `<div class="asig"><b>${n} fiche${n>1?'s':''} sans territoire</b> : invisible${n>1?'s':''} dans les vues territoriales.
+    <div class="bar" style="margin-top:6px"><select id="affter">${D.territoires.map(t => `<option value="${t.id}">${esc(t.Nom)}</option>`).join('')}</select>
+    <button class="btn" data-a="affecter">Affecter ces fiches</button></div></div>`;
 }
 
 // ---------- Fraîcheur et qualité des fiches ----------
@@ -412,7 +462,8 @@ async function initDateMaj(){
 const texteDate = r => r.DateMaj ? 'Mis à jour le '+new Date(r.DateMaj*1000).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'}) : 'Date de mise à jour inconnue';
 const plusVieux = (r,mois) => { const l = new Date(); l.setMonth(l.getMonth()-mois); return !r.DateMaj || r.DateMaj*1000 < l.getTime(); };
 const majBloc = (type,r) => `<p class="mu" style="font-size:12px;margin-top:16px">${esc(texteDate(r))}${r.DateMaj && plusVieux(r,12)?' · plus d\'un an':''}</p>` + `<div class="sig"><button class="lien" data-a="signal" data-t="${type}" data-i="${r.id}">Cette information n'est plus exacte</button></div>`;
-const ouverts = () => D.signalements.filter(x => !x.Traite);
+const ouverts = () => D.signalements.filter(x => !x.Traite && (!TERR || (x.TypeFiche==='manque' ? x.TerritoireCode===TERR
+  : peutModifier(x.TypeFiche, D[x.TypeFiche]?.find(r => r.id===x.FicheId)))));
 // Alertes pour les agents (jamais avec ?mode=consult) : compteur dans l'en-tête et encadré sur la fiche
 function majAlerte(){
   const b = $('#sigb'), n = ouverts().length; if(!b) return;
@@ -439,13 +490,13 @@ function signalPage(entete){
 }
 function suiviPage(){
   const puce = (k,v,lab) => `<button class="chip o ${SUIVI[k]===v?'sel':''}" data-a="suivi" data-k="${k}" data-v="${v}">${lab}</button>`;
-  const fiches = ['dispositifs','partenaires'].filter(t => !SUIVI.type || SUIVI.type===t).flatMap(type => D[type].map(r => ({type,r})));
+  const fiches = ['dispositifs','partenaires'].filter(t => !SUIVI.type || SUIVI.type===t).flatMap(type => D[type].filter(r => peutModifier(type,r)).map(r => ({type,r})));
   const l = SUIVI.vue==='age'
     ? fiches.filter(x => plusVieux(x.r, SUIVI.mois)).sort((a,b) => (a.r.DateMaj||0)-(b.r.DateMaj||0))
     : fiches.filter(x => manques(x.type,x.r).length);
-  if(SUIVI.vue==='signal') return signalPage(`<div class="bar"><button class="btn" data-a="home">${svg('back')} Accueil</button></div><h2>Suivi des fiches</h2>
+  if(SUIVI.vue==='signal') return signalPage(`<div class="bar"><button class="btn" data-a="home">${svg('back')} Accueil</button></div><h2>Suivi des fiches</h2>${affectation()}
     <div class="chips">${puce('vue','signal','Signalements ('+ouverts().length+')')}${puce('vue','age','Anciennes')}${puce('vue','manque','Incomplètes')}</div>`);
-  return `<div class="bar"><button class="btn" data-a="home">${svg('back')} Accueil</button></div><h2>Suivi des fiches</h2>
+  return `<div class="bar"><button class="btn" data-a="home">${svg('back')} Accueil</button></div><h2>Suivi des fiches</h2>${affectation()}
     <div class="chips">${puce('vue','signal','Signalements ('+ouverts().length+')')}${puce('vue','age','Anciennes')}${puce('vue','manque','Incomplètes')}</div>
     <div class="chips">${puce('type','','Tout')}${puce('type','dispositifs','Dispositifs')}${puce('type','partenaires','Partenaires')}</div>
     ${SUIVI.vue==='age'?`<div class="chips">${puce('mois',6,'Plus de 6 mois')}${puce('mois',12,'Plus d\'un an')}${puce('mois',24,'Plus de 2 ans')}</div><p class="mu">Les fiches sans date connue sont incluses.</p>`:''}
@@ -459,8 +510,9 @@ const distance = (a,b) => { let p = [...Array(b.length+1).keys()];
   return p[b.length]; };
 const cle = t => plain(t).replace(/[^a-z0-9]+/g,' ').trim();
 function proches(type, nom, saufId){
+  const base = ALL?.[type] || D[type];
   const n = cle(nom); if(n.length<3) return [];
-  return D[type].filter(r => { if(r.id===saufId) return false; const m = cle(r.Nom); if(!m) return false;
+  return base.filter(r => { if(r.id===saufId) return false; const m = cle(r.Nom); if(!m) return false;
     return m===n || (Math.min(m.length,n.length)>=4 && (` ${m} `.includes(` ${n}`) || ` ${n} `.includes(` ${m} `))) || (n.length>=6 && distance(m,n)<=2);
   }).slice(0,4);
 }
@@ -538,7 +590,7 @@ function situationsTrouvees(){
   });
 }
 function sitPage(){
-  const ajout = bascule('situations') + (CONSULT?'':`<div class="bar"><button class="btn" data-a="sitadd">${svg('plus')} Nouvelle situation</button></div>`);
+  const ajout = bascule('situations') + (CONSULT||TERR?'':`<div class="bar"><button class="btn" data-a="sitadd">${svg('plus')} Nouvelle situation</button></div>`);
   if(!D.situations.length) return ajout + `<p class="empty">${svg('search')} Aucune situation pour le moment.</p>`;
   const de = id => D.dispositifs.filter(d => L(d.SituationsLiees).includes(id));
   const cur = get('situations', S.sit);
@@ -546,7 +598,7 @@ function sitPage(){
   const liste = D.situations.filter(x => !CONSULT || de(x.id).length);
   return `${ajout}<h2>Quelle est la situation ?</h2><div class="chips">${liste.map(x =>
       `<button class="chip o ${S.sit===x.id?'sel':''}" data-a="sit" data-i="${x.id}">${esc(x.Nom)} (${de(x.id).length})</button>`).join('')}</div>
-    ${!cur ? '' : `<h3>${esc(cur.Nom)}</h3>${CONSULT?'':`<div class="bar"><button class="btn" data-a="edit" data-t="situations" data-i="${cur.id}">${svg('edit')} Renommer</button></div>`}
+    ${!cur ? '' : `<h3>${esc(cur.Nom)}</h3>${CONSULT||TERR?'':`<div class="bar"><button class="btn" data-a="edit" data-t="situations" data-i="${cur.id}">${svg('edit')} Renommer</button></div>`}
     ${de(cur.id).length ? listeDisp(de(cur.id)) : '<p class="mu">Aucun dispositif relié. Coche cette situation dans la fiche d\'un dispositif.</p>'}`}`;
 }
 
@@ -637,7 +689,7 @@ const moisAn = d => { const t = docTime(d); return Number.isFinite(t) ? new Date
 function docsBlock(docs, key, rid){
   if(!docs.length && CONSULT) return '';
   const btn = (attrs,ic,titre) => `<button class="ib" ${attrs} title="${esc(titre)}" aria-label="${esc(titre)}">${svg(ic)}</button>`;
-  return `<div class="dcs"><h3>${svg('clip')} Documents (${docs.length}) ${CONSULT?'':`<button class="btn" data-a="docnew" data-k="${key}" data-i="${rid}">${svg('plus')} Ajouter</button>`}</h3>${docs.map(d => {
+  return `<div class="dcs"><h3>${svg('clip')} Documents (${docs.length}) ${CONSULT||!peutModifier(key.toLowerCase()+'s', get(key.toLowerCase()+'s',rid))?'':`<button class="btn" data-a="docnew" data-k="${key}" data-i="${rid}">${svg('plus')} Ajouter</button>`}</h3>${docs.map(d => {
     const fs = L(d.Fichier), u = safeUrl(d.Lien), nom = esc(d.Nom||'Document');
     const fn = i => ATT[i]?.name || 'fichier';
     // le nom ouvre le premier fichier, à défaut le lien
@@ -648,7 +700,7 @@ function docsBlock(docs, key, rid){
       ${fs.slice(1).map(i => `<button class="ib" data-a="dl" data-i="${i}" title="${esc('Ouvrir '+fn(i))}">${fico(fn(i))}</button>`).join('')}
       ${fs.map(i => btn(`data-a="dl" data-i="${i}" data-force="1"`, 'download', 'Télécharger '+fn(i))).join('')}
       ${u&&fs.length?`<a class="ib" href="${esc(u)}" target="_blank" rel="noopener" title="Ouvrir le lien" aria-label="Ouvrir le lien">${svg('link')}</a>`:''}
-      ${CONSULT?'':btn(`data-a="docedit" data-i="${d.id}"`,'edit','Modifier') + btn(`data-a="docdel" data-i="${d.id}"`,'trash','Supprimer')}</div>`;
+      ${CONSULT||!peutModifier(key.toLowerCase()+'s', get(key.toLowerCase()+'s',rid))?'':btn(`data-a="docedit" data-i="${d.id}"`,'edit','Modifier') + btn(`data-a="docdel" data-i="${d.id}"`,'trash','Supprimer')}</div>`;
   }).join('')}</div>`;
 }
 
@@ -692,7 +744,7 @@ function dispBody(d){
     ${ts.length?`<div class="chips">${ts.map(t=>tag(t,1)).join('')}</div>`:''}
     ${ps.length?`<div class="sub">${svg('building')} Partenaires</div><div class="chips">${ps.map(x=>refChip('partenaires',x)).join('')}</div>`:''}
     ${docsBlock(D.documents.filter(x => x.Dispositif===d.id),'Dispositif',d.id)}
-    ${CONSULT?'':`<div class="bar" style="margin-top:14px"><button class="btn" data-a="edit" data-t="dispositifs" data-i="${d.id}">${svg('edit')} Modifier</button></div>`}${majBloc('dispositifs',d)}`;
+    ${CONSULT||!peutModifier('dispositifs',d)?'':`<div class="bar" style="margin-top:14px"><button class="btn" data-a="edit" data-t="dispositifs" data-i="${d.id}">${svg('edit')} Modifier</button></div>`}${majBloc('dispositifs',d)}`;
 }
 function cardD(d){
   const all = L(d.Themes).map(i=>get('themes',i)).filter(Boolean);
@@ -731,7 +783,7 @@ function tiles(){
     const nd = dispOfTheme(t.id).length, np = partOfTheme(t.id).length;
     return `<div class="arw" style="--c:${c};--i:${i};--rot:${a*180/Math.PI+90}deg;left:${ax}%;top:${ay}%"></div>
     <div class="nd" style="--c:${c};--i:${i};left:${x}%;top:${y}%;width:${d}%" data-a="theme" data-i="${t.id}" title="${esc(t.Description||'')} (${nd} dispositifs · ${np} partenaires)">
-      <div class="bub">${CONSULT?'':`<button class="ed" title="Modifier" data-a="edit" data-t="themes" data-i="${t.id}">${svg('edit')}</button>`}
+      <div class="bub">${CONSULT||TERR?'':`<button class="ed" title="Modifier" data-a="edit" data-t="themes" data-i="${t.id}">${svg('edit')}</button>`}
         <span class="ico">${ico(t.Icone)}</span><span class="nm">${esc(t.Nom)}</span><span class="bdg">${nd}</span></div></div>`;
   }).join('');
   return stats + bascule('themes') + `<div class="wheel">${nodes}<div class="hub" style="cursor:default"><span>${svg('compass')}</span><b>QUID</b></div></div>` + neuf();
@@ -744,7 +796,7 @@ function themePage(){
   const ps = partOfTheme(t.id).filter(p => match(p,F.partenaires));
   return `<div class="bar" style="align-items:center"><button class="btn" data-a="back" title="Tous les thèmes" aria-label="Tous les thèmes">${svg('back')}</button>
     <h2 style="color:${col(t)};margin:0 8px">${ico(t.Icone)} ${esc(t.Nom)}</h2>
-    ${CONSULT?'':`<button class="btn" data-a="edit" data-t="themes" data-i="${t.id}" title="Modifier ce thème" aria-label="Modifier ce thème">${svg('edit')}</button>`}
+    ${CONSULT||TERR?'':`<button class="btn" data-a="edit" data-t="themes" data-i="${t.id}" title="Modifier ce thème" aria-label="Modifier ce thème">${svg('edit')}</button>`}
     <span style="flex:1"></span>
     <span role="tablist" style="display:flex;gap:8px">${[['p','building','Partenaires',ps.length],['d','list','Dispositifs',ds.length]].map(([v,ic,lab,n]) =>
       `<button class="tab ${S.tv===v?'on':''}" role="tab" aria-selected="${S.tv===v}" data-a="tv" data-v="${v}">${svg(ic)} ${lab} (${n})</button>`).join('')}</span></div>
@@ -768,6 +820,7 @@ function listView(type){
 
 function render(){
   majAlerte();
+  if(TERR){ $('#terrb').style.display = ''; $('#terrb').textContent = '📍 ' + (S.tout ? 'Tout le département' : nomTerr()); }
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.v===S.view));
   const fp = S.openP && get('partenaires', S.openP);
   $('#main').innerHTML = S.q.trim() ? searchPage() : fp ? partPage(fp) : S.old ? suiviPage() : S.view==='situations' ? sitPage()
@@ -783,7 +836,7 @@ function detailHtml(){
     if(kind==='refs'){
       const ids = (type==='partenaires' && k==='Themes') ? themesOfPart(r) : L(r[k]);
       const items = ids.map(i=>get(x,i)).filter(Boolean);
-      return items.length ? `<div class="info"><span>${lab}</span><div class="chips">${items.map(o => x==='themes'?tag(o,1):x==='situations'?`<span class="chip">${esc(o.Nom)}</span>`:refChip(x,o)).join('')}</div></div>` : '';
+      return items.length ? `<div class="info"><span>${lab}</span><div class="chips">${items.map(o => x==='themes'?tag(o,1):x==='situations'||x==='territoires'?`<span class="chip">${esc(o.Nom)}</span>`:refChip(x,o)).join('')}</div></div>` : '';
     }
     const v = r[k]; if(!v) return '';
     let h = esc(v);
@@ -800,7 +853,7 @@ function detailHtml(){
              : type==='dispositifs' ? docsBlock(D.documents.filter(x => x.Dispositif===r.id),'Dispositif',r.id) : '';
   return `<div class="ov c" data-a="close"><div class="pan wide" role="dialog" aria-modal="true">
     <div class="bar"><button class="btn" data-a="close" title="Fermer" aria-label="Fermer">${svg('x')}</button>
-    ${CONSULT?'':`<button class="btn p" data-a="edit" title="Modifier" aria-label="Modifier">${svg('edit')}</button>`}</div>
+    ${CONSULT||!peutModifier(type,r)?'':`<button class="btn p" data-a="edit" title="Modifier" aria-label="Modifier">${svg('edit')}</button>`}</div>
     <h2>${svg(type==='partenaires'?'building':'list')} ${esc(r.Nom)}</h2>${alerteFiche(type,r.id)}<div class="cols">${rowsHtml}</div>${extra}${docs}${type==='partenaires'||type==='dispositifs'?majBloc(type,r):''}</div></div>`;
 }
 
@@ -810,7 +863,7 @@ function formHtml(){
   const champBrut = ([k,kind,lab,x]) => {
     const v = r[k] ?? '';
     if(kind==='refs')
-      return `<label>${lab}</label><div class="chips" id="box_${x}">${D[x].map(o => `<button type="button" class="chip o ${sel[k].has(o.id)?'sel':''}" data-a="tog" data-k="${k}" data-i="${o.id}">${x==='themes'?ico(o.Icone)+' '+esc(o.Nom):esc(o.Nom)}</button>`).join('')||'<em>Aucun élément à relier</em>'}</div>${x==='situations'||x==='partenaires'?`<div class="bar"><input id="new_${x}" type="text" placeholder="${x==='situations'?'Nouvelle situation':'Nouveau partenaire (nom)'}"><button type="button" class="btn" data-a="newref" data-k="${k}" data-x="${x}">${svg('plus')} Créer</button></div>`:''}`;
+      return `<label>${lab}</label><div class="chips" id="box_${x}">${(x==='territoires' && TERR ? D[x].filter(o => o.Code===TERR) : D[x]).map(o => `<button type="button" class="chip o ${sel[k].has(o.id)?'sel':''}" data-a="tog" data-k="${k}" data-i="${o.id}">${x==='themes'?ico(o.Icone)+' '+esc(o.Nom):esc(o.Nom)}</button>`).join('')||'<em>Aucun élément à relier</em>'}</div>${(x==='situations' && !TERR)||x==='partenaires'?`<div class="bar"><input id="new_${x}" type="text" placeholder="${x==='situations'?'Nouvelle situation':'Nouveau partenaire (nom)'}"><button type="button" class="btn" data-a="newref" data-k="${k}" data-x="${x}">${svg('plus')} Créer</button></div>`:''}`;
     if(kind==='icon'){
       const cur = iconKey(v) || (v ? '' : 'pin');
       return `<label>${lab}</label><input type="hidden" id="f_${k}" value="${esc(v || 'svg:pin')}">
@@ -825,7 +878,7 @@ function formHtml(){
     if(kind==='color') return `<label>${lab}</label><input type="color" id="f_${k}" value="${/^#[0-9a-f]{6}$/i.test(v)?v:'#5b5bd6'}">`;
     return `<label>${lab}</label><input type="${kind}" id="f_${k}" value="${esc(v)}">`;
   };
-  const court = {dispositifs:['Nom','Description','Themes','Partenaires','SituationsLiees'], partenaires:['Nom','Themes','Telephone','Email','SiteWeb']}[type];
+  const court = {dispositifs:['Nom','Territoires','Description','Themes','Partenaires','SituationsLiees'], partenaires:['Nom','Territoires','Themes','Telephone','Email','SiteWeb']}[type];
   const tous = SCHEMA[type].f;
   const fields = !court ? tous.map(champ).join('')
     : court.map(k => champ(tous.find(f => f[0]===k))).join('')
@@ -890,13 +943,13 @@ function menuHtml(){
     ${b('data-a="new" data-t="dispositifs"','list','Un dispositif','une aide, un service')}
     ${b('data-a="new" data-t="partenaires"','building','Un partenaire','une structure à contacter')}
     ${b('data-a="adddoc"','clip','Un document','fichier ou lien, nouvel onglet')}
-    ${b('data-a="new" data-t="themes"','tag','Un thème','une nouvelle entrée sur la roue')}
+    ${TERR?'':b('data-a="new" data-t="themes"','tag','Un thème','une nouvelle entrée sur la roue')}
     <div class="bar" style="margin-top:14px"><button class="btn" data-a="menuno">Annuler</button></div></div></div>`;
 }
 function moreHtml(){
   const b = (a,ic,lab) => `<button class="ligne" data-a="${a}"><b>${svg(ic)} ${lab}</b></button>`;
   return `<div class="ov c" data-a="moreno"><div class="pan sm">
-    ${CONSULT?'':b('old','list','Suivi des fiches'+(ouverts().length?' ('+ouverts().length+' signalement'+(ouverts().length>1?'s':'')+')':'')) + b('cfg','gear','Formulaire des documents')}${b('refresh','refresh','Rafraîchir')}
+    ${CONSULT?'':b('old','list','Suivi des fiches'+(ouverts().length?' ('+ouverts().length+' signalement'+(ouverts().length>1?'s':'')+')':'')) + (TERR?'':b('cfg','gear','Formulaire des documents'))}${b('refresh','refresh','Rafraîchir')}
     <div class="bar" style="margin-top:14px"><button class="btn" data-a="moreno">Fermer</button></div></div></div>`;
 }
 function renderOverlay(){
@@ -924,7 +977,7 @@ function openForm(type,id){
   const r = id ? get(type,id) : {};
   const sel = {};
   SCHEMA[type].f.filter(f=>f[1]==='refs').forEach(([k]) => {
-    const ctx = k==='Themes' ? S.theme : k==='Partenaires' ? S.openP : k==='SituationsLiees' && S.view==='situations' ? S.sit : null;
+    const ctx = k==='Territoires' ? D.territoires.find(t => t.Code===TERR)?.id : k==='Themes' ? S.theme : k==='Partenaires' ? S.openP : k==='SituationsLiees' && S.view==='situations' ? S.sit : null;
     sel[k] = new Set(id ? L(r[k]) : (ctx ? [ctx] : []));
   });
   S.form = {type,id,sel};
@@ -934,6 +987,7 @@ async function save(){
   const {type,id,sel} = S.form, f = {};
   SCHEMA[type].f.forEach(([k,kind]) => { f[k] = kind==='refs' ? ['L',...sel[k]] : $('#f_'+k).value.trim(); });
   if(!f.Nom) return toast('Le nom est obligatoire');
+  if(sel.Territoires && D.territoires.length && !sel.Territoires.size) return toast('Choisissez au moins un territoire, ou « Département »');
   if(verifReady && (type==='partenaires' || type==='dispositifs')) f.DateMaj = Math.floor(Date.now()/1000);
   try{
     await grist.docApi.applyUserActions([ id ? ['UpdateRecord',SCHEMA[type].table,id,f] : ['AddRecord',SCHEMA[type].table,null,f] ]);
@@ -971,15 +1025,15 @@ document.addEventListener('click', async e => {
   if(a==='sitadd') return openForm('situations', null);
   if(a==='newref'){          // crée une situation ou un partenaire sans quitter le formulaire
     const x = el.dataset.x, k = el.dataset.k, champ = $('#new_'+x), nom = champ.value.trim(); if(!nom) return;
-    let o = D[x].find(v => plain(v.Nom)===plain(nom));
+    let o = (ALL?.[x] || D[x]).find(v => plain(v.Nom)===plain(nom));
     try{
       if(!o){
         const p = proches(x, nom);
         if(p.length && el.dataset.sur!==nom){ el.dataset.sur = nom; return toast('Ressemble à « '+p.map(v=>v.Nom).join(' », « ')+' ». Cliquez à nouveau sur Créer pour confirmer.'); }
         const f = {Nom:nom};
-        if(x==='partenaires') f.Themes = ['L', ...S.form.sel.Themes];
+        if(x==='partenaires'){ f.Themes = ['L', ...S.form.sel.Themes]; if(D.territoires.length) f.Territoires = ['L', ...(S.form.sel.Territoires||[])]; }
         const r = await grist.docApi.applyUserActions([['AddRecord',SCHEMA[x].table,null,f]]);
-        o = {...f, id:r.retValues[0]}; D[x].push(o);
+        o = {...f, id:r.retValues[0]}; D[x].push(o); if(ALL?.[x] && ALL[x]!==D[x]) ALL[x].push(o);
       }
     }catch(e){ return toast('Erreur : '+e.message); }
     S.form.sel[k].add(o.id); S.form.dirty = true;        // le formulaire n'est pas redessiné : la saisie est conservée
@@ -1012,6 +1066,7 @@ document.addEventListener('click', async e => {
     el.disabled = true;
     try{
       const f = {TypeFiche:type, FicheId:i, Fiche:type==='manque'?'Contenu manquant':get(type,i)?.Nom||'', Commentaire:texte, Date:Math.floor(Date.now()/1000), Traite:false};
+      if(D.territoires.length) f.TerritoireCode = TERR;
       const r = await grist.docApi.applyUserActions([['AddRecord','Signalements',null,f]]);
       D.signalements.push({...f, id:r.retValues[0]}); majAlerte();
       zone.innerHTML = '<p class="mu">Merci, votre signalement est enregistré.</p>';
@@ -1030,13 +1085,16 @@ document.addEventListener('click', async e => {
     if(CONSULT) $('#editb').click();
     SUIVI.vue='signal'; S.old=true; S.q=''; $('#q').value=''; S.openP=null; S.detail=null; renderOverlay(); return render();
   }
+  if(a==='toutdep'){ S.tout = !S.tout; filtrer(); S.theme=null; S.openP=null; S.detail=null; renderOverlay(); return render(); }
   if(a==='more'){ S.more = true; return renderOverlay(); }
   if(a==='moreno'){ if(e.target!==el && el.tagName!=='BUTTON') return; S.more=false; return renderOverlay(); }
   if(a==='old'){ S.more=false; if(ouverts().length) SUIVI.vue='signal'; S.old=true; S.q=''; $('#q').value=''; S.openP=null; renderOverlay(); return render(); }
   if(a==='suivi'){ const k = el.dataset.k; SUIVI[k] = k==='mois' ? +el.dataset.v : el.dataset.v; return render(); }
   if(a==='doublon'){          // ouvrir la fiche existante : la saisie en cours est abandonnée après confirmation
     if(S.form.dirty && !el.dataset.sur){ el.dataset.sur = '1'; el.textContent = 'Abandonner la saisie et ouvrir ?'; return; }
-    const type = S.form.type; S.form = null; S.detail = {type, id:i}; return renderOverlay();
+    const type = S.form.type;
+    if(!get(type,i)) return toast('Cette fiche appartient à un autre territoire');
+    S.form = null; S.detail = {type, id:i}; return renderOverlay();
   }
   if(a==='theme'){ S.q=''; $('#q').value=''; S.old=false; S.openP=null; S.tv='p'; S.view='themes'; S.theme=i; S.detail=null; return render(); }
   if(a==='back'){ S.theme=null; return render(); }
@@ -1089,6 +1147,20 @@ document.addEventListener('click', async e => {
   if(a==='del'){ S.del = {type: el.dataset.t || S.detail.type, id: i ?? S.detail.id}; return renderOverlay(); }
   if(a==='delno'){ S.del=null; return renderOverlay(); }
   if(a==='delok') return remove();
+  if(a==='affecter'){
+    const t = +$('#affter').value;
+    if(el.dataset.sur!==String(t)){ el.dataset.sur = t; el.textContent = 'Confirmer l\'affectation ?'; return; }
+    try{
+      const actions = ['partenaires','dispositifs'].map(type => {
+        const l = sansTerritoire().filter(x => x.type===type).map(x => x.r); if(!l.length) return null;
+        const col = {Territoires:l.map(()=>['L',t])};
+        if(l.some(r => 'DateMaj' in r)) col.DateMaj = l.map(r => r.DateMaj ?? null);   // l'affectation ne rajeunit pas les fiches
+        return ['BulkUpdateRecord', SCHEMA[type].table, l.map(r=>r.id), col];
+      }).filter(Boolean);
+      await grist.docApi.applyUserActions(actions);
+    }catch(err){ return toast('Erreur : '+(err.message||err)); }
+    return load();
+  }
   if(a==='delform'){          // confirmation sur le bouton : la saisie n'est pas perdue si on renonce
     if(!el.dataset.sur){ el.dataset.sur = '1'; el.textContent = 'Confirmer la suppression définitive ?'; return; }
     S.del = {type:S.form.type, id:S.form.id}; S.form = null; return remove();
