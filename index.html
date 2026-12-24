@@ -291,7 +291,7 @@ const iconKey = v => { v = String(v||'').trim(); return v.startsWith('svg:') ? v
 const ico = v => { const k = iconKey(v); return k ? svg(k) : (v ? esc(v) : svg('pin')); };
 
 const SCHEMA = {
-  situations: {table:'Situations', f:[['Nom','text','Situation (du point de vue de l\'usager)']]},
+  situations: {table:'Situations', f:[['Nom','text','Situation (du point de vue de l\'usager)'], ['MotsProches','area','Mots proches (séparés par des virgules)']]},
   themes: {table:'Themes', f:[
     ['Nom','text','Nom'],
     ['Icone','icon','Picto'],
@@ -359,6 +359,7 @@ async function load(){
     if(!verifReady && !LECTURE){
       try{
         await initSituations();
+        await initMots();
         await ensureTable('Signalements', [['TypeFiche','Text'],['FicheId','Int'],['Fiche','Text'],['Commentaire','Text'],['Date','DateTime:Europe/Paris'],['Traite','Bool']]);
         await initDateMaj();            // après la reprise des situations, pour ne pas dater toutes les fiches
         verifReady = true;
@@ -475,6 +476,49 @@ async function initSituations(){
   const maj = textes.filter(x => x.l.length).map(x => ['UpdateRecord','Dispositifs',x.id,{SituationsLiees:['L', ...new Set(x.l.map(n => ids.get(plain(n))))]}]);
   if(maj.length) await grist.docApi.applyUserActions(maj);
 }
+const MOTS_DEPART = {
+  "J'ai des difficultés à payer mes factures": "dette, impayé, surendettement, facture, coupure, électricité, gaz, eau, fin de mois",
+  "Je perds mon emploi": "chômage, licenciement, licencié, fin de contrat, rupture conventionnelle, sans travail",
+  "Je cherche un emploi ou une formation": "chômage, travail, recherche d'emploi, insertion, reconversion, apprentissage, stage, CV",
+  "Je n'ai pas ou plus de ressources": "RSA, sans revenu, précarité, aide alimentaire, argent, urgence financière",
+  "Je risque d'être expulsé": "expulsion, loyer impayé, préavis, huissier, commissaire de justice, bail",
+  "Je cherche un logement": "hébergement, sans abri, sans domicile, à la rue, HLM, logement social, SDF",
+  "Mon logement est insalubre ou trop énergivore": "humidité, moisissure, chauffage, isolation, travaux, rénovation, précarité énergétique",
+  "J'attends un enfant": "grossesse, enceinte, maternité, naissance, bébé, PMI",
+  "J'ai des difficultés avec mon enfant": "parentalité, adolescent, décrochage scolaire, éducation, conflit familial",
+  "Je me sépare": "séparation, divorce, rupture, garde, pension alimentaire, médiation familiale",
+  "Je subis des violences": "violence conjugale, coups, menaces, harcèlement, emprise, agression",
+  "Un enfant est en danger": "maltraitance, négligence, enfance en danger, information préoccupante, 119",
+  "Je suis en situation de handicap": "handicap, MDPH, MDA, AAH, PCH, invalidité, fauteuil roulant",
+  "Je perds mon autonomie": "dépendance, APA, personne âgée, vieillissement, aide à domicile, EHPAD, chute",
+  "J'aide un proche": "aidant, répit, parent âgé, épuisement",
+  "J'ai un problème de santé ou d'accès aux soins": "maladie, médecin, dentiste, mutuelle, complémentaire santé, hôpital, addiction",
+  "Je me sens isolé": "solitude, isolement, seul, lien social, visite",
+  "Je suis jeune et je cherche un appui": "jeune, étudiant, mission locale, FAJ, 18-25 ans",
+  "Je suis perdu dans mes démarches administratives": "papiers, formulaire, dossier, numérique, internet, France Services, écrivain public",
+  "J'ai du mal à me déplacer": "mobilité, transport, permis, voiture, véhicule, bus",
+};
+// Ajoute la colonne « Mots proches » une seule fois : ce qui est ensuite effacé ou modifié n'est pas réécrit
+async function initMots(){
+  const t = await grist.docApi.fetchTable('Situations');
+  if('MotsProches' in t) return;
+  await ensureTable('Situations', [['MotsProches','Text']]);
+  const ref = new Map(Object.entries(MOTS_DEPART).map(([n,m]) => [plain(n), m]));
+  const maj = t.id.map((id,i) => ({id, m:ref.get(plain(t.Nom[i]))})).filter(x => x.m);
+  if(maj.length) await grist.docApi.applyUserActions([['BulkUpdateRecord','Situations', maj.map(x=>x.id), {MotsProches:maj.map(x=>x.m)}]]);
+}
+// Situations reconnues par leur nom ou leurs mots proches, y compris au milieu d'une phrase
+const VIDES = new Set('les des mon mes une pas plus pour avec sur dans son ses est suis mal'.split(' '));
+function situationsTrouvees(){
+  const q = cle(S.q), mots = q.split(' ').filter(m => m.length>=3 && !VIDES.has(m)); if(!mots.length) return [];
+  const debut = (txt,m) => (' '+txt).includes(' '+m);
+  return D.situations.filter(x => {
+    const tout = cle(x.Nom+' '+(x.MotsProches||''));
+    if(mots.every(m => debut(tout,m))) return true;
+    return String(x.MotsProches||'').split(/[,;\n]/).map(cle).filter(e => e.length>=3)
+      .some(e => (' '+q+' ').includes(' '+e+' ') || (' '+q+' ').includes(' '+e+'s '));
+  });
+}
 function sitPage(){
   const ajout = bascule('situations') + (CONSULT?'':`<div class="bar"><button class="btn" data-a="sitadd">${svg('plus')} Nouvelle situation</button></div>`);
   if(!D.situations.length) return ajout + `<p class="empty">${svg('search')} Aucune situation pour le moment.</p>`;
@@ -492,7 +536,7 @@ function sitPage(){
 function impasse(){
   const mots = plain(S.q).split(/[^a-z0-9]+/).filter(m => m.length>=4);
   const proche = (a,b) => b.length>=4 && (a.slice(0,4)===b.slice(0,4) || distance(a,b)<=(a.length>5?2:1));
-  const l = D.situations.filter(x => plain(x.Nom).split(/[^a-z0-9]+/).some(b => mots.some(a => proche(a,b)))).slice(0,6);
+  const l = D.situations.filter(x => plain(x.Nom+' '+(x.MotsProches||'')).split(/[^a-z0-9]+/).some(b => mots.some(a => proche(a,b)))).slice(0,6);
   return `<p class="empty">${svg('search')} Aucun résultat pour « ${esc(S.q.trim())} ».</p>
     <div style="text-align:center">${l.length ? `<p>Cherchiez-vous l'une de ces situations ?</p><div class="chips" style="justify-content:center">${l.map(x =>
       `<button class="chip o" data-a="voirsit" data-i="${x.id}">${esc(x.Nom)}</button>`).join('')}</div>` : `<button class="btn" data-a="tab" data-v="situations">${svg('people')} Parcourir les situations</button>`}
@@ -500,9 +544,10 @@ function impasse(){
 }
 function searchPage(){
   const bloc = (titre,html) => html ? `<h3>${titre}</h3>${html}` : '';
-  const ts = D.themes.filter(t => match(t,F.themes)), ds = D.dispositifs.filter(d => match(d,F.dispositifs)), ps = D.partenaires.filter(p => match(p,F.partenaires));
-  if(!ts.length && !ds.length && !ps.length) return impasse();
-  return bloc(`Thèmes (${ts.length})`, ts.length ? `<div class="chips">${ts.map(t=>tag(t,1)).join('')}</div>` : '')
+  const ts = D.themes.filter(t => match(t,F.themes)), sits = situationsTrouvees(), ds = D.dispositifs.filter(d => match(d,F.dispositifs) || L(d.SituationsLiees).some(i => sits.some(x => x.id===i))), ps = D.partenaires.filter(p => match(p,F.partenaires));
+  if(!sits.length && !ts.length && !ds.length && !ps.length) return impasse();
+  return bloc(`Situations (${sits.length})`, sits.length ? `<div class="chips">${sits.map(x=>`<button class="chip o" data-a="voirsit" data-i="${x.id}">${esc(x.Nom)}</button>`).join('')}</div>` : '')
+    + bloc(`Thèmes (${ts.length})`, ts.length ? `<div class="chips">${ts.map(t=>tag(t,1)).join('')}</div>` : '')
     + bloc(`Dispositifs (${ds.length})`, ds.length ? listeDisp(ds) : '')
     + bloc(`Partenaires (${ps.length})`, ps.map(p => ligneFiche('partenaires', p, p.Commune||p.Type||'')).join(''));
 }
