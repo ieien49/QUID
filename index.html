@@ -352,11 +352,10 @@ async function load(){
   try{
     if(!verifReady && !CONSULT){
       try{
-        await ensureTable('Partenaires', [['DateVerif','Date']]);
-        await ensureTable('Dispositifs', [['DateVerif','Date']]);
         await initSituations();
+        await initDateMaj();            // après la reprise des situations, pour ne pas dater toutes les fiches
         verifReady = true;
-      }catch(e){ console.warn('Dates de vérification / situations non créées', e); }
+      }catch(e){ console.warn('Dates de mise à jour / situations non créées', e); }
     }
     const [t,p,d] = await Promise.all(['Themes','Partenaires','Dispositifs'].map(n => grist.docApi.fetchTable(n)));
     D.themes = rows(t);
@@ -381,21 +380,57 @@ async function load(){
   }
 }
 
-// ---------- Fraîcheur ----------
-const VERIF_MOIS = 6;
-const jourUTC = () => { const n = new Date(); return Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())/1000; };
-const perime = r => { const l = new Date(); l.setMonth(l.getMonth()-VERIF_MOIS); return !r.DateVerif || r.DateVerif*1000 < l.getTime(); };
-const aVerifier = () => ['partenaires','dispositifs'].flatMap(type => D[type].filter(perime).map(r => ({type, r})))
-  .sort((a,b) => (a.r.DateVerif||0) - (b.r.DateVerif||0));
-const dateVerif = r => r.DateVerif ? 'Vérifié le '+new Date(r.DateVerif*1000).toLocaleDateString('fr-FR',{timeZone:'UTC'}) : 'Jamais vérifié';
-const verifBloc = (type,r) => `<div class="bar" style="margin-top:12px"><span class="badge ${perime(r)?'x':''}">${esc(dateVerif(r))}</span>
-  ${CONSULT || (r.DateVerif && r.DateVerif >= jourUTC()) ? '' : `<button class="btn" data-a="verif" data-t="${type}" data-i="${r.id}">${svg('check')} Marquer comme vérifié</button>`}</div>`;
+// ---------- Fraîcheur et qualité des fiches ----------
+// Colonne DateMaj remplie par Grist à la création et à chaque modification (y compris directement dans la table)
+async function initDateMaj(){
+  for(const table of ['Partenaires','Dispositifs']){
+    const t = await grist.docApi.fetchTable(table);
+    if('DateMaj' in t) continue;
+    await grist.docApi.applyUserActions([['AddColumn', table, 'DateMaj',
+      {type:'DateTime:Europe/Paris', isFormula:false, formula:'NOW()', recalcWhen:2}]]);
+    // les fiches déjà présentes n'ont pas de date connue : on n'en invente pas
+    if(t.id.length) await grist.docApi.applyUserActions([['BulkUpdateRecord', table, t.id, {DateMaj:t.id.map(()=>null)}]]);
+  }
+}
+const texteDate = r => r.DateMaj ? 'Mis à jour le '+new Date(r.DateMaj*1000).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'}) : 'Date de mise à jour inconnue';
+const plusVieux = (r,mois) => { const l = new Date(); l.setMonth(l.getMonth()-mois); return !r.DateMaj || r.DateMaj*1000 < l.getTime(); };
+const majBloc = r => `<div class="bar" style="margin-top:12px"><span class="badge ${r.DateMaj && plusVieux(r,12)?'x':''}">${esc(texteDate(r))}</span></div>`;
 const ligneFiche = (type,r,info) => `<button class="ligne" data-a="open" data-t="${type}" data-i="${r.id}"><b>${esc(r.Nom)}</b><span>${esc(info)}</span></button>`;
-function oldPage(){
-  const l = aVerifier();
-  return `<div class="bar"><button class="btn" data-a="home">${svg('back')} Accueil</button></div>
-    <h2>Fiches à vérifier (${l.length})</h2><p>Jamais vérifiées, ou depuis plus de ${VERIF_MOIS} mois.</p>
-    ${l.map(x => ligneFiche(x.type, x.r, (x.type==='partenaires'?'Partenaire':'Dispositif')+' · '+dateVerif(x.r))).join('')}`;
+const manques = (type,r) => [
+  !L(r.Themes).some(i=>get('themes',i)) && 'thème',
+  type==='dispositifs' && !L(r.Partenaires).some(i=>get('partenaires',i)) && 'partenaire',
+  type==='dispositifs' && !L(r.SituationsLiees).some(i=>get('situations',i)) && 'situation'].filter(Boolean);
+const SUIVI = {vue:'age', type:'', mois:12};
+function suiviPage(){
+  const puce = (k,v,lab) => `<button class="chip o ${SUIVI[k]===v?'sel':''}" data-a="suivi" data-k="${k}" data-v="${v}">${lab}</button>`;
+  const fiches = ['dispositifs','partenaires'].filter(t => !SUIVI.type || SUIVI.type===t).flatMap(type => D[type].map(r => ({type,r})));
+  const l = SUIVI.vue==='age'
+    ? fiches.filter(x => plusVieux(x.r, SUIVI.mois)).sort((a,b) => (a.r.DateMaj||0)-(b.r.DateMaj||0))
+    : fiches.filter(x => manques(x.type,x.r).length);
+  return `<div class="bar"><button class="btn" data-a="home">${svg('back')} Accueil</button></div><h2>Suivi des fiches</h2>
+    <div class="chips">${puce('vue','age','Anciennes')}${puce('vue','manque','Incomplètes')}</div>
+    <div class="chips">${puce('type','','Tout')}${puce('type','dispositifs','Dispositifs')}${puce('type','partenaires','Partenaires')}</div>
+    ${SUIVI.vue==='age'?`<div class="chips">${puce('mois',6,'Plus de 6 mois')}${puce('mois',12,'Plus d\'un an')}${puce('mois',24,'Plus de 2 ans')}</div><p class="mu">Les fiches sans date connue sont incluses.</p>`:''}
+    <h3>${l.length} fiche${l.length>1?'s':''}</h3>
+    ${l.map(x => ligneFiche(x.type, x.r, (x.type==='partenaires'?'Partenaire':'Dispositif')+' · '+(SUIVI.vue==='age' ? texteDate(x.r) : 'manque : '+manques(x.type,x.r).join(', ')))).join('')}`;
+}
+
+// ---------- Doublons ----------
+const distance = (a,b) => { let p = [...Array(b.length+1).keys()];
+  for(let i=1;i<=a.length;i++){ const c=[i]; for(let j=1;j<=b.length;j++) c[j] = Math.min(c[j-1]+1, p[j]+1, p[j-1]+(a[i-1]===b[j-1]?0:1)); p=c; }
+  return p[b.length]; };
+const cle = t => plain(t).replace(/[^a-z0-9]+/g,' ').trim();
+function proches(type, nom, saufId){
+  const n = cle(nom); if(n.length<3) return [];
+  return D[type].filter(r => { if(r.id===saufId) return false; const m = cle(r.Nom); if(!m) return false;
+    return m===n || (Math.min(m.length,n.length)>=4 && (` ${m} `.includes(` ${n}`) || ` ${n} `.includes(` ${m} `))) || (n.length>=6 && distance(m,n)<=2);
+  }).slice(0,4);
+}
+function alerteDoublon(){
+  const zone = $('#doublons'), nom = $('#f_Nom'); if(!zone || !nom || !S.form) return;
+  const l = proches(S.form.type, nom.value, S.form.id);
+  zone.innerHTML = l.length ? `<p class="mu">Fiches ressemblantes, à vérifier avant d'enregistrer :</p><div class="chips">${l.map(r =>
+    `<button type="button" class="chip o" data-a="doublon" data-i="${r.id}">${esc(r.Nom)}</button>`).join('')}</div>` : '';
 }
 
 // ---------- Situations ----------
@@ -559,7 +594,7 @@ function dispBody(d){
   const ts = L(d.Themes).map(i=>get('themes',i)).filter(Boolean);
   const ps = L(d.Partenaires).map(i=>get('partenaires',i)).filter(Boolean);
   const sits = L(d.SituationsLiees).map(i=>get('situations',i)).filter(Boolean);
-  return `${verifBloc('dispositifs',d)}${d.Description?`<div class="ln">${esc(d.Description)}</div>`:''}
+  return `${majBloc(d)}${d.Description?`<div class="ln">${esc(d.Description)}</div>`:''}
     <div class="pb">${fld(svg('people')+' Public concerné',d.Public)}${fld(svg('check')+" Conditions d'accès",d.Conditions)}${fld(svg('compass')+' Démarche',d.Demarche)}${fld(svg('doc')+' Pièces à fournir',d.Pieces)}${fld(svg('euro')+' Coût / financement',d.Cout)}${fld(svg('map')+' Territoire',d.Zone)}</div>
     ${u?`<div class="ln">${svg('link')} <a href="${esc(u)}" target="_blank" rel="noopener">${esc(d.Lien)}</a></div>`:''}
     ${sits.length?`<div class="sub">${svg('people')} Situations</div><div class="chips">${sits.map(x=>`<span class="chip">${esc(x.Nom)}</span>`).join('')}</div>`:''}
@@ -586,7 +621,7 @@ function cardD(d){
 
 function tiles(){
   const ts = D.themes;
-  const stats = `<p class="stats">${svg('list')} ${D.dispositifs.length} dispositifs · ${svg('building')} ${D.partenaires.length} partenaires · ${svg('tag')} ${D.themes.length} thèmes — par où veux-tu commencer ?${!CONSULT && aVerifier().length ? ` <button class="chip o" data-a="old">${aVerifier().length} fiches à vérifier</button>` : ''}</p>`;
+  const stats = `<p class="stats">${svg('list')} ${D.dispositifs.length} dispositifs · ${svg('building')} ${D.partenaires.length} partenaires · ${svg('tag')} ${D.themes.length} thèmes — par où veux-tu commencer ?${CONSULT?'':` <button class="chip o" data-a="old">Suivi des fiches</button>`}</p>`;
   if(!ts.length) return stats + empty();
   const n = ts.length, R = 37;
   const d = Math.max(11, Math.min(20, Math.floor(R*2*Math.PI/n*.92)));
@@ -633,7 +668,7 @@ function listView(type){
 function render(){
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.v===S.view));
   const fp = S.openP && get('partenaires', S.openP);
-  $('#main').innerHTML = S.q.trim() ? searchPage() : fp ? partPage(fp) : S.old ? oldPage() : S.view==='situations' ? sitPage()
+  $('#main').innerHTML = S.q.trim() ? searchPage() : fp ? partPage(fp) : S.old ? suiviPage() : S.view==='situations' ? sitPage()
     : S.view==='themes' ? (S.theme ? themePage() : tiles()) : listView(S.view);
   if(!S.form) renderOverlay();
 }
@@ -664,12 +699,13 @@ function detailHtml(){
   return `<div class="ov c" data-a="close"><div class="pan wide" role="dialog" aria-modal="true">
     <div class="bar"><button class="btn" data-a="close">${svg('x')} Fermer</button>
     ${CONSULT?'':`<button class="btn p" data-a="edit">${svg('edit')} Modifier</button><button class="btn d" data-a="del">${svg('trash')}</button>`}</div>
-    <h2>${svg(type==='partenaires'?'building':'list')} ${esc(r.Nom)}</h2>${type==='themes'?'':verifBloc(type,r)}<div class="cols">${rowsHtml}</div>${extra}${docs}</div></div>`;
+    <h2>${svg(type==='partenaires'?'building':'list')} ${esc(r.Nom)}</h2>${type==='themes'?'':majBloc(r)}<div class="cols">${rowsHtml}</div>${extra}${docs}</div></div>`;
 }
 
 function formHtml(){
   const {type,id,sel} = S.form, r = id ? get(type,id) : {};
-  const champ = ([k,kind,lab,x]) => {
+  const champ = f => champBrut(f) + (f[0]==='Nom' && type!=='themes' ? '<div id="doublons"></div>' : '');
+  const champBrut = ([k,kind,lab,x]) => {
     const v = r[k] ?? '';
     if(kind==='refs')
       return `<label>${lab}</label><div class="chips" id="box_${x}">${D[x].map(o => `<button type="button" class="chip o ${sel[k].has(o.id)?'sel':''}" data-a="tog" data-k="${k}" data-i="${o.id}">${x==='themes'?ico(o.Icone)+' '+esc(o.Nom):esc(o.Nom)}</button>`).join('')||'<em>Aucun élément à relier</em>'}</div>${x==='situations'||x==='partenaires'?`<div class="bar"><input id="new_${x}" type="text" placeholder="${x==='situations'?'Nouvelle situation':'Nouveau partenaire (nom)'}"><button type="button" class="btn" data-a="newref" data-k="${k}" data-x="${x}">${svg('plus')} Créer</button></div>`:''}`;
@@ -789,6 +825,7 @@ async function save(){
   const {type,id,sel} = S.form, f = {};
   SCHEMA[type].f.forEach(([k,kind]) => { f[k] = kind==='refs' ? ['L',...sel[k]] : $('#f_'+k).value.trim(); });
   if(!f.Nom) return toast('Le nom est obligatoire');
+  if(verifReady && (type==='partenaires' || type==='dispositifs')) f.DateMaj = Math.floor(Date.now()/1000);
   try{
     await grist.docApi.applyUserActions([ id ? ['UpdateRecord',SCHEMA[type].table,id,f] : ['AddRecord',SCHEMA[type].table,null,f] ]);
     S.form = null;
@@ -808,6 +845,7 @@ async function remove(){
 }
 
 // ---------- Événements ----------
+document.addEventListener('input', e => { if(e.target.id==='f_Nom') alerteDoublon(); });
 ['input','change'].forEach(ev => document.addEventListener(ev, e => { if(S.form && e.target.closest('#ov') && e.target.id!=='pkq') S.form.dirty = true; }));
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-a]'); if(!el) return;
@@ -825,6 +863,8 @@ document.addEventListener('click', async e => {
     let o = D[x].find(v => plain(v.Nom)===plain(nom));
     try{
       if(!o){
+        const p = proches(x, nom);
+        if(p.length && el.dataset.sur!==nom){ el.dataset.sur = nom; return toast('Ressemble à « '+p.map(v=>v.Nom).join(' », « ')+' ». Cliquez à nouveau sur Créer pour confirmer.'); }
         const f = {Nom:nom};
         if(x==='partenaires') f.Themes = ['L', ...S.form.sel.Themes];
         const r = await grist.docApi.applyUserActions([['AddRecord',SCHEMA[x].table,null,f]]);
@@ -838,12 +878,10 @@ document.addEventListener('click', async e => {
     c.classList.add('sel'); champ.value=''; return;
   }
   if(a==='old'){ S.old=true; return render(); }
-  if(a==='verif'){
-    try{
-      await grist.docApi.applyUserActions([['UpdateRecord', SCHEMA[el.dataset.t].table, i, {DateVerif:jourUTC()}]]);
-      await load(); renderOverlay();
-    }catch(e){ toast('Erreur : '+e.message); }
-    return;
+  if(a==='suivi'){ const k = el.dataset.k; SUIVI[k] = k==='mois' ? +el.dataset.v : el.dataset.v; return render(); }
+  if(a==='doublon'){          // ouvrir la fiche existante : la saisie en cours est abandonnée après confirmation
+    if(S.form.dirty && !el.dataset.sur){ el.dataset.sur = '1'; el.textContent = 'Abandonner la saisie et ouvrir ?'; return; }
+    const type = S.form.type; S.form = null; S.detail = {type, id:i}; return renderOverlay();
   }
   if(a==='theme'){ S.q=''; $('#q').value=''; S.old=false; S.openP=null; S.tv='p'; S.view='themes'; S.theme=i; S.detail=null; return render(); }
   if(a==='back'){ S.theme=null; return render(); }
