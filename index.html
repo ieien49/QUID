@@ -16,7 +16,7 @@ nav{display:flex;gap:6px;flex-wrap:wrap}
 .tab:hover,.btn:hover{transform:translateY(-2px)}
 .tab.on,.btn.p{background:var(--acc);color:#fff}
 .btn.d{background:#ffe3e3;color:#b42318}
-#q{flex:1;min-width:140px;border:2px solid #eceaff;border-radius:999px;padding:8px 14px;font:inherit;font-size:14px}
+#q{flex:1;min-width:140px;max-width:300px;border:2px solid #eceaff;border-radius:999px;padding:8px 14px;font:inherit;font-size:14px}
 main{padding:16px;max-width:1100px;margin:auto}
 .stats{color:var(--mut);margin:0 0 14px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:10px}
@@ -36,6 +36,7 @@ main{padding:16px;max-width:1100px;margin:auto}
 .ov{position:fixed;inset:0;background:#0006;display:flex;justify-content:flex-end;z-index:10}
 .ov.c{justify-content:center;align-items:center}
 .pan{background:#fff;width:min(580px,100%);height:100%;overflow:auto;padding:20px;animation:sl .2s}
+.pan .fin{position:sticky;bottom:-20px;background:#fff;padding:12px 0;margin-bottom:-20px;border-top:1px solid #eceaff}
 .pan.sm{height:auto;border-radius:var(--r);width:min(380px,90%)}
 @keyframes sl{from{transform:translateX(40px);opacity:0}}
 .bar{display:flex;gap:8px;margin:0 0 10px}
@@ -140,15 +141,15 @@ h1 svg.i{color:var(--acc)}
 <header>
   <h1 data-a="home" title="Retour à l'accueil" style="cursor:pointer"><span data-ic="compass"></span> Ma boussole sociale</h1>
   <nav>
-    <button class="tab" data-a="tab" data-v="themes"><span data-ic="tag"></span> Thèmes</button>
     <button class="tab" data-a="tab" data-v="partenaires"><span data-ic="building"></span> Partenaires</button>
     <button class="tab" data-a="tab" data-v="dispositifs"><span data-ic="list"></span> Dispositifs</button>
     <button class="tab" data-a="tab" data-v="situations"><span data-ic="people"></span> Situations</button>
   </nav>
   <input id="q" placeholder="Rechercher…">
+  <span style="flex:1"></span>
+  <button class="btn" data-a="editmode" id="editb">Modifier le contenu</button>
   <button class="btn p" data-a="add" id="addb"><span data-ic="plus"></span> Ajouter</button>
-  <button class="btn" data-a="cfg" id="cfgb" title="Adresse du formulaire d'ajout de document"><span data-ic="gear"></span></button>
-  <button class="btn" data-a="refresh" title="Rafraîchir"><span data-ic="refresh"></span></button>
+  <button class="btn" data-a="more" title="Plus d'options" aria-label="Plus d'options">⋯</button>
 </header>
 <main id="main"></main>
 <div id="ov"></div>
@@ -156,7 +157,8 @@ h1 svg.i{color:var(--acc)}
 
 <script>
 // Ajouter ?mode=consult à l'URL du widget = masque tout ce qui modifie (affichage seulement)
-const CONSULT = new URLSearchParams(location.search).get('mode') === 'consult';
+const LECTURE = new URLSearchParams(location.search).get('mode') === 'consult';
+let CONSULT = true;      // vrai tant que « Modifier le contenu » n'est pas activé
 const PAL = ['#5b5bd6','#e8590c','#0b9d8a','#d6336c','#2f9e44','#1c7ed6','#f08c00','#7048e8'];
 
 // ---------- Pictos SVG (dessin 24×24, deux tons) ----------
@@ -350,7 +352,7 @@ function rows(t){
 }
 async function load(){
   try{
-    if(!verifReady && !CONSULT){
+    if(!verifReady && !LECTURE){
       try{
         await initSituations();
         await initDateMaj();            // après la reprise des situations, pour ne pas dater toutes les fiches
@@ -394,7 +396,7 @@ async function initDateMaj(){
 }
 const texteDate = r => r.DateMaj ? 'Mis à jour le '+new Date(r.DateMaj*1000).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'}) : 'Date de mise à jour inconnue';
 const plusVieux = (r,mois) => { const l = new Date(); l.setMonth(l.getMonth()-mois); return !r.DateMaj || r.DateMaj*1000 < l.getTime(); };
-const majBloc = r => `<div class="bar" style="margin-top:12px"><span class="badge ${r.DateMaj && plusVieux(r,12)?'x':''}">${esc(texteDate(r))}</span></div>`;
+const majBloc = r => `<p class="mu" style="font-size:12px;margin-top:16px">${esc(texteDate(r))}${r.DateMaj && plusVieux(r,12)?' · plus d\'un an':''}</p>`;
 const ligneFiche = (type,r,info) => `<button class="ligne" data-a="open" data-t="${type}" data-i="${r.id}"><b>${esc(r.Nom)}</b><span>${esc(info)}</span></button>`;
 const manques = (type,r) => [
   !L(r.Themes).some(i=>get('themes',i)) && 'thème',
@@ -465,7 +467,7 @@ function sitPage(){
   const liste = D.situations.filter(x => !CONSULT || de(x.id).length);
   return `<h2>Quelle est la situation ?</h2>${ajout}<div class="chips">${liste.map(x =>
       `<button class="chip o ${S.sit===x.id?'sel':''}" data-a="sit" data-i="${x.id}">${esc(x.Nom)} (${de(x.id).length})</button>`).join('')}</div>
-    ${!cur ? '' : `<h3>${esc(cur.Nom)}</h3>${CONSULT?'':`<div class="bar"><button class="btn" data-a="edit" data-t="situations" data-i="${cur.id}">${svg('edit')} Renommer</button><button class="btn d" data-a="del" data-t="situations" data-i="${cur.id}">${svg('trash')}</button></div>`}
+    ${!cur ? '' : `<h3>${esc(cur.Nom)}</h3>${CONSULT?'':`<div class="bar"><button class="btn" data-a="edit" data-t="situations" data-i="${cur.id}">${svg('edit')} Renommer</button></div>`}
     ${de(cur.id).length ? listeDisp(de(cur.id)) : '<p class="mu">Aucun dispositif relié. Coche cette situation dans la fiche d\'un dispositif.</p>'}`}`;
 }
 
@@ -594,14 +596,14 @@ function dispBody(d){
   const ts = L(d.Themes).map(i=>get('themes',i)).filter(Boolean);
   const ps = L(d.Partenaires).map(i=>get('partenaires',i)).filter(Boolean);
   const sits = L(d.SituationsLiees).map(i=>get('situations',i)).filter(Boolean);
-  return `${majBloc(d)}${d.Description?`<div class="ln">${esc(d.Description)}</div>`:''}
+  return `${d.Description?`<div class="ln">${esc(d.Description)}</div>`:''}
     <div class="pb">${fld(svg('people')+' Public concerné',d.Public)}${fld(svg('check')+" Conditions d'accès",d.Conditions)}${fld(svg('compass')+' Démarche',d.Demarche)}${fld(svg('doc')+' Pièces à fournir',d.Pieces)}${fld(svg('euro')+' Coût / financement',d.Cout)}${fld(svg('map')+' Territoire',d.Zone)}</div>
     ${u?`<div class="ln">${svg('link')} <a href="${esc(u)}" target="_blank" rel="noopener">${esc(d.Lien)}</a></div>`:''}
     ${sits.length?`<div class="sub">${svg('people')} Situations</div><div class="chips">${sits.map(x=>`<span class="chip">${esc(x.Nom)}</span>`).join('')}</div>`:''}
     ${ts.length?`<div class="chips">${ts.map(t=>tag(t,1)).join('')}</div>`:''}
     ${ps.length?`<div class="sub">${svg('building')} Partenaires</div><div class="chips">${ps.map(x=>refChip('partenaires',x)).join('')}</div>`:''}
     ${docsBlock(D.documents.filter(x => x.Dispositif===d.id),'Dispositif',d.id)}
-    ${CONSULT?'':`<div class="bar" style="margin-top:14px"><button class="btn" data-a="edit" data-t="dispositifs" data-i="${d.id}">${svg('edit')} Modifier</button><button class="btn d" data-a="del" data-t="dispositifs" data-i="${d.id}">${svg('trash')}</button></div>`}`;
+    ${CONSULT?'':`<div class="bar" style="margin-top:14px"><button class="btn" data-a="edit" data-t="dispositifs" data-i="${d.id}">${svg('edit')} Modifier</button></div>`}${majBloc(d)}`;
 }
 function cardD(d){
   const all = L(d.Themes).map(i=>get('themes',i)).filter(Boolean);
@@ -621,7 +623,7 @@ function cardD(d){
 
 function tiles(){
   const ts = D.themes;
-  const stats = `<p class="stats">${svg('list')} ${D.dispositifs.length} dispositifs · ${svg('building')} ${D.partenaires.length} partenaires · ${svg('tag')} ${D.themes.length} thèmes — par où veux-tu commencer ?${CONSULT?'':` <button class="chip o" data-a="old">Suivi des fiches</button>`}</p>`;
+  const stats = `<p class="stats">${svg('list')} ${D.dispositifs.length} dispositifs · ${svg('building')} ${D.partenaires.length} partenaires · ${svg('tag')} ${D.themes.length} thèmes — par où veux-tu commencer ?</p>`;
   if(!ts.length) return stats + empty();
   const n = ts.length, R = 37;
   const d = Math.max(11, Math.min(20, Math.floor(R*2*Math.PI/n*.92)));
@@ -643,11 +645,13 @@ function themePage(){
   if(!t){ S.theme=null; return tiles(); }
   const ds = dispOfTheme(t.id).filter(d => match(d,F.dispositifs));
   const ps = partOfTheme(t.id).filter(p => match(p,F.partenaires));
-  return `<div class="bar"><button class="btn" data-a="back">${svg('back')} Tous les thèmes</button>
-    ${CONSULT?'':`<button class="btn" data-a="edit" data-t="themes" data-i="${t.id}">${svg('edit')} Modifier ce thème</button><button class="btn d" data-a="del" data-t="themes" data-i="${t.id}">${svg('trash')}</button>`}</div>
-    <h2 style="color:${col(t)}">${ico(t.Icone)} ${esc(t.Nom)}</h2><p>${esc(t.Description)}</p>
-    <div class="bar" role="tablist">${[['p','building','Partenaires',ps.length],['d','list','Tous les dispositifs',ds.length]].map(([v,ic,lab,n]) =>
-      `<button class="tab ${S.tv===v?'on':''}" role="tab" aria-selected="${S.tv===v}" data-a="tv" data-v="${v}">${svg(ic)} ${lab} (${n})</button>`).join('')}</div>
+  return `<div class="bar" style="align-items:center"><button class="btn" data-a="back" title="Tous les thèmes" aria-label="Tous les thèmes">${svg('back')}</button>
+    <h2 style="color:${col(t)};margin:0 8px">${ico(t.Icone)} ${esc(t.Nom)}</h2>
+    ${CONSULT?'':`<button class="btn" data-a="edit" data-t="themes" data-i="${t.id}" title="Modifier ce thème" aria-label="Modifier ce thème">${svg('edit')}</button>`}
+    <span style="flex:1"></span>
+    <span role="tablist" style="display:flex;gap:8px">${[['p','building','Partenaires',ps.length],['d','list','Dispositifs',ds.length]].map(([v,ic,lab,n]) =>
+      `<button class="tab ${S.tv===v?'on':''}" role="tab" aria-selected="${S.tv===v}" data-a="tv" data-v="${v}">${svg(ic)} ${lab} (${n})</button>`).join('')}</span></div>
+    ${t.Description?`<p>${esc(t.Description)}</p>`:''}
     ${S.tv==='d' ? (ds.length?listeDisp(ds):empty()) : (ps.length?bulles(ps):empty())}`;
 }
 // Liste compacte : chaque dispositif avec ses partenaires
@@ -697,9 +701,9 @@ function detailHtml(){
   const docs = type==='partenaires' ? docsBlock(D.documents.filter(x => x.Partenaire===r.id),'Partenaire',r.id)
              : type==='dispositifs' ? docsBlock(D.documents.filter(x => x.Dispositif===r.id),'Dispositif',r.id) : '';
   return `<div class="ov c" data-a="close"><div class="pan wide" role="dialog" aria-modal="true">
-    <div class="bar"><button class="btn" data-a="close">${svg('x')} Fermer</button>
-    ${CONSULT?'':`<button class="btn p" data-a="edit">${svg('edit')} Modifier</button><button class="btn d" data-a="del">${svg('trash')}</button>`}</div>
-    <h2>${svg(type==='partenaires'?'building':'list')} ${esc(r.Nom)}</h2>${type==='themes'?'':majBloc(r)}<div class="cols">${rowsHtml}</div>${extra}${docs}</div></div>`;
+    <div class="bar"><button class="btn" data-a="close" title="Fermer" aria-label="Fermer">${svg('x')}</button>
+    ${CONSULT?'':`<button class="btn p" data-a="edit" title="Modifier" aria-label="Modifier">${svg('edit')}</button>`}</div>
+    <h2>${svg(type==='partenaires'?'building':'list')} ${esc(r.Nom)}</h2><div class="cols">${rowsHtml}</div>${extra}${docs}${type==='themes'?'':majBloc(r)}</div></div>`;
 }
 
 function formHtml(){
@@ -728,8 +732,8 @@ function formHtml(){
   const fields = !court ? tous.map(champ).join('')
     : court.map(k => champ(tous.find(f => f[0]===k))).join('')
       + `<details ${id?'open':''} style="margin-top:14px"><summary class="btn">Compléter la fiche</summary>${tous.filter(f => !court.includes(f[0])).map(champ).join('')}</details>`;
-  return `<div class="ov"><div class="pan"><h2>${id?svg('edit')+' Modifier':svg('spark')+' Nouveau'} ${type==='themes'?'thème':type==='partenaires'?'partenaire':type==='situations'?'élément : situation':'dispositif'}</h2>${fields}
-    <div class="bar" style="margin-top:20px"><button class="btn" data-a="cancel">Annuler</button><button class="btn p" data-a="save">${svg('save')} Enregistrer</button></div></div></div>`;
+  return `<div class="ov" data-a="dehors"><div class="pan"><h2>${id?svg('edit')+' Modifier':svg('spark')+' Nouveau'} ${type==='themes'?'thème':type==='partenaires'?'partenaire':type==='situations'?'élément : situation':'dispositif'}</h2>${fields}
+    <div class="bar fin" style="margin-top:20px"><button class="btn" data-a="cancel">Annuler</button><button class="btn p" data-a="save">${svg('save')} Enregistrer</button>${id?`<span style="flex:1"></span><button class="btn d" data-a="delform">${svg('trash')} Supprimer</button>`:''}</div></div></div>`;
 }
 
 // ---------- Formulaire document ----------
@@ -738,14 +742,14 @@ function docFormHtml(){
   const {id} = S.form, d = get('documents',id);
   const sel = (k,lab,list) => `<label>${lab}</label><select id="d_${k}"><option value="0">(aucun)</option>${list.map(o => `<option value="${o.id}" ${o.id===d[k]?'selected':''}>${esc(o.Nom)}</option>`).join('')}</select>`;
   const files = L(d.Fichier);
-  return `<div class="ov"><div class="pan"><h2>${svg('edit')} Modifier le document</h2>
+  return `<div class="ov" data-a="dehors"><div class="pan"><h2>${svg('edit')} Modifier le document</h2>
     <label>Nom</label><input id="d_Nom" value="${esc(d.Nom||'')}">
     <label>Description</label><textarea id="d_Description" rows="3">${esc(d.Description||'')}</textarea>
     ${sel('Partenaire','Partenaire',D.partenaires)}${sel('Dispositif','Dispositif',D.dispositifs)}
     ${files.length?`<label>Fichiers actuels (cocher pour retirer)</label>${files.map(i => `<label class="rm"><input type="checkbox" value="${i}"> ${esc(ATT[i]?.name||'fichier')}</label>`).join('')}`:''}
     <label>Lien</label><input type="url" id="d_Lien" value="${esc(d.Lien||'')}">
     <label>Date d'ajout (AAAA-MM)</label><input type="month" id="d_mois" value="${moisVal(d)}">
-    <div class="bar" style="margin-top:20px"><button class="btn" data-a="cancel">Annuler</button><button class="btn p" data-a="docsave">${svg('save')} Enregistrer</button></div></div></div>`;
+    <div class="bar fin" style="margin-top:20px"><button class="btn" data-a="cancel">Annuler</button><button class="btn p" data-a="docsave">${svg('save')} Enregistrer</button></div></div></div>`;
 }
 // Adresse du formulaire Grist, pré-remplie (champs avec « Accepter la valeur depuis l'URL »)
 function formLink(pre){
@@ -791,13 +795,20 @@ function menuHtml(){
     ${b('data-a="new" data-t="themes"','tag','Un thème','une nouvelle entrée sur la roue')}
     <div class="bar" style="margin-top:14px"><button class="btn" data-a="menuno">Annuler</button></div></div></div>`;
 }
+function moreHtml(){
+  const b = (a,ic,lab) => `<button class="ligne" data-a="${a}"><b>${svg(ic)} ${lab}</b></button>`;
+  return `<div class="ov c" data-a="moreno"><div class="pan sm">
+    ${CONSULT?'':b('old','list','Suivi des fiches') + b('cfg','gear','Formulaire des documents')}${b('refresh','refresh','Rafraîchir')}
+    <div class="bar" style="margin-top:14px"><button class="btn" data-a="moreno">Fermer</button></div></div></div>`;
+}
 function renderOverlay(){
   const o = $('#ov');
   if(S.del){
     const r = get(S.del.type, S.del.id);
     o.innerHTML = r ? `<div class="ov c"><div class="pan sm"><h3>Supprimer « ${esc(r.Nom)} » ?</h3><p>Action définitive.</p>
       <div class="bar"><button class="btn" data-a="delno">Annuler</button><button class="btn d" data-a="delok">Supprimer</button></div></div></div>` : '';
-  } else if(S.menu) o.innerHTML = menuHtml();
+  } else if(S.more) o.innerHTML = moreHtml();
+  else if(S.menu) o.innerHTML = menuHtml();
   else if(S.form) o.innerHTML = S.form.type==='documents' ? docFormHtml() : formHtml();
   else if(S.cfg){
     o.innerHTML = `<div class="ov c"><div class="pan sm"><h3>${svg('gear')} Formulaire d'ajout de document</h3>
@@ -845,6 +856,8 @@ async function remove(){
 }
 
 // ---------- Événements ----------
+let appui = null;
+document.addEventListener('pointerdown', e => appui = e.target);
 document.addEventListener('input', e => { if(e.target.id==='f_Nom') alerteDoublon(); });
 ['input','change'].forEach(ev => document.addEventListener(ev, e => { if(S.form && e.target.closest('#ov') && e.target.id!=='pkq') S.form.dirty = true; }));
 document.addEventListener('click', async e => {
@@ -877,7 +890,21 @@ document.addEventListener('click', async e => {
     if(!c){ box.insertAdjacentHTML('beforeend', `<button type="button" class="chip o" data-a="tog" data-k="${k}" data-i="${o.id}">${esc(o.Nom)}</button>`); c = box.lastElementChild; }
     c.classList.add('sel'); champ.value=''; return;
   }
-  if(a==='old'){ S.old=true; return render(); }
+  if(a==='refresh'){ S.more=false; renderOverlay(); return load(); }
+  if(a==='editmode'){
+    CONSULT = !CONSULT; S.old = false;
+    el.textContent = CONSULT ? 'Modifier le contenu' : 'Terminer les modifications';
+    $('#addb').style.display = CONSULT ? 'none' : '';
+    renderOverlay(); return render();
+  }
+  if(a==='dehors'){          // clic à côté d'un panneau de saisie
+    if(e.target!==el || appui!==el) return;       // ignore une sélection de texte terminée hors du panneau
+    if(S.form?.dirty && !el.dataset.sur){ el.dataset.sur = '1'; return toast('Saisie non enregistrée : cliquez encore à côté pour l\'abandonner'); }
+    S.form = null; S.cfg = false; return renderOverlay();
+  }
+  if(a==='more'){ S.more = true; return renderOverlay(); }
+  if(a==='moreno'){ if(e.target!==el && el.tagName!=='BUTTON') return; S.more=false; return renderOverlay(); }
+  if(a==='old'){ S.more=false; S.old=true; S.q=''; $('#q').value=''; S.openP=null; renderOverlay(); return render(); }
   if(a==='suivi'){ const k = el.dataset.k; SUIVI[k] = k==='mois' ? +el.dataset.v : el.dataset.v; return render(); }
   if(a==='doublon'){          // ouvrir la fiche existante : la saisie en cours est abandonnée après confirmation
     if(S.form.dirty && !el.dataset.sur){ el.dataset.sur = '1'; el.textContent = 'Abandonner la saisie et ouvrir ?'; return; }
@@ -894,7 +921,7 @@ document.addEventListener('click', async e => {
     return;
   }
   if(a==='open'){ S.detail={type:el.dataset.t,id:i}; return renderOverlay(); }
-  if(a==='home'){ Object.assign(S, {view:'themes', theme:null, openP:null, openD:null, detail:null, form:null, del:null, cfg:false, menu:false, tv:'p', q:'', sit:null, old:false}); $('#q').value=''; renderOverlay(); render(); window.scrollTo(0,0); return load(); }
+  if(a==='home'){ Object.assign(S, {view:'themes', theme:null, openP:null, openD:null, detail:null, form:null, del:null, cfg:false, menu:false, more:false, tv:'p', q:'', sit:null, old:false}); $('#q').value=''; renderOverlay(); render(); window.scrollTo(0,0); return load(); }
   if(a==='dl') return dl(i, !!el.dataset.force);
   if(CONSULT) return;
   if(a==='adddoc'){
@@ -903,7 +930,7 @@ document.addEventListener('click', async e => {
     PENDING = true;                              // rafraîchissement automatique au retour sur le widget
     return void window.open(S.openP ? formLink({Partenaire:S.openP}) : FORM_URL, '_blank');
   }
-  if(a==='cfg'){ S.cfg = true; return renderOverlay(); }
+  if(a==='cfg'){ S.more = false; S.cfg = true; return renderOverlay(); }
   if(a==='cfgno'){ S.cfg = false; return renderOverlay(); }
   if(a==='cfgsave'){
     let v = $('#f_url').value.trim();
@@ -934,6 +961,10 @@ document.addEventListener('click', async e => {
   if(a==='del'){ S.del = {type: el.dataset.t || S.detail.type, id: i ?? S.detail.id}; return renderOverlay(); }
   if(a==='delno'){ S.del=null; return renderOverlay(); }
   if(a==='delok') return remove();
+  if(a==='delform'){          // confirmation sur le bouton : la saisie n'est pas perdue si on renonce
+    if(!el.dataset.sur){ el.dataset.sur = '1'; el.textContent = 'Confirmer la suppression définitive ?'; return; }
+    S.del = {type:S.form.type, id:S.form.id}; S.form = null; return remove();
+  }
   if(a==='cancel'){
     if(S.form.dirty && !el.dataset.sur){ el.dataset.sur = '1'; el.textContent = 'Abandonner la saisie ?'; return; }
     S.form=null; return renderOverlay();
@@ -961,7 +992,8 @@ document.addEventListener('keydown', e => {      // Échap ferme la fenêtre de 
   if(e.key==='Escape' && S.detail && !S.form && !S.del && !S.cfg){ S.detail=null; renderOverlay(); }
 });
 $('#q').addEventListener('input', e => { S.q = e.target.value; S.openP = null; render(); });
-if(CONSULT) ['#addb','#cfgb'].forEach(x => $(x).remove());
+$('#addb').style.display = 'none';
+if(LECTURE) ['#addb','#editb'].forEach(x => $(x).remove());
 
 grist.ready({requiredAccess:'full'});
 grist.onOptions(o => { OPT_URL = (o && o.formUrl) || ''; if(!FORM_URL) FORM_URL = OPT_URL; });
