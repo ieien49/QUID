@@ -151,7 +151,8 @@ h1 svg.i{color:var(--acc)}
   <span style="flex:1"></span>
   <button class="btn" data-a="editmode" id="editb">Modifier le contenu</button>
   <button class="btn p" data-a="add" id="addb"><span data-ic="plus"></span> Ajouter</button>
-  <button class="btn" data-a="more" title="Plus d'options" aria-label="Plus d'options">⋯</button>
+  <button class="btn" data-a="refresh" id="refb" title="Rafraîchir" aria-label="Rafraîchir"><span data-ic="refresh"></span></button>
+  <button class="btn" data-a="more" id="moreb" style="display:none" title="Plus d'options" aria-label="Plus d'options">⋯</button>
 </header>
 <main id="main"></main>
 <div id="ov"></div>
@@ -909,7 +910,8 @@ document.addEventListener('click', async e => {
   if(a==='editmode'){
     CONSULT = !CONSULT; S.old = false;
     el.textContent = CONSULT ? 'Modifier le contenu' : 'Terminer les modifications';
-    $('#addb').style.display = CONSULT ? 'none' : '';
+    $('#addb').style.display = $('#moreb').style.display = CONSULT ? 'none' : '';
+    $('#refb').style.display = CONSULT ? '' : 'none';
     renderOverlay(); return render();
   }
   if(a==='dehors'){          // clic à côté d'un panneau de saisie
