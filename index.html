@@ -39,6 +39,8 @@ main{padding:16px;max-width:1100px;margin:auto}
 .pan .fin{position:sticky;bottom:-20px;background:#fff;padding:12px 0;margin-bottom:-20px;border-top:1px solid #eceaff}
 .lien{background:none;border:0;padding:4px 0;font:inherit;font-size:12px;text-decoration:underline;color:inherit;opacity:.7;cursor:pointer}
 .sig textarea{width:100%;box-sizing:border-box;margin:6px 0;font:inherit;padding:8px;border:2px solid #eceaff;border-radius:10px}
+.bascule{display:flex;justify-content:center;gap:8px;margin:0 0 8px}
+.neuf{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;padding:6px 0}
 .pan.sm{height:auto;border-radius:var(--r);width:min(380px,90%)}
 @keyframes sl{from{transform:translateX(40px);opacity:0}}
 .bar{display:flex;gap:8px;margin:0 0 10px}
@@ -145,7 +147,6 @@ h1 svg.i{color:var(--acc)}
   <nav>
     <button class="tab" data-a="tab" data-v="partenaires"><span data-ic="building"></span> Partenaires</button>
     <button class="tab" data-a="tab" data-v="dispositifs"><span data-ic="list"></span> Dispositifs</button>
-    <button class="tab" data-a="tab" data-v="situations"><span data-ic="people"></span> Situations</button>
   </nav>
   <input id="q" placeholder="Rechercher…">
   <span style="flex:1"></span>
@@ -414,7 +415,7 @@ function signalPage(entete){
   const l = ouverts().sort((a,b) => (b.Date||0)-(a.Date||0));
   return entete + (l.length ? l.map(x => {
     const existe = D[x.TypeFiche] && get(x.TypeFiche, x.FicheId);
-    return `<div style="margin:12px 0">${existe ? ligneFiche(x.TypeFiche, existe, x.Date ? 'Signalé le '+new Date(x.Date*1000).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'}) : '') : `<b>${esc(x.Fiche)}</b> <span class="mu">(fiche supprimée)</span>`}
+    return `<div style="margin:12px 0">${existe ? ligneFiche(x.TypeFiche, existe, x.Date ? 'Signalé le '+new Date(x.Date*1000).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'}) : '') : `<b>${esc(x.Fiche)}</b>${x.TypeFiche==='manque'?'':' <span class="mu">(fiche supprimée)</span>'}`}
       <p style="margin:6px 0">${esc(x.Commentaire)}</p><button class="btn" data-a="traite" data-i="${x.id}">${svg('check')} Traité</button></div>`; }).join('') : '<p class="mu">Aucun signalement à traiter.</p>');
 }
 function suiviPage(){
@@ -475,23 +476,32 @@ async function initSituations(){
   if(maj.length) await grist.docApi.applyUserActions(maj);
 }
 function sitPage(){
-  const ajout = CONSULT?'':`<div class="bar"><button class="btn" data-a="sitadd">${svg('plus')} Nouvelle situation</button></div>`;
+  const ajout = bascule('situations') + (CONSULT?'':`<div class="bar"><button class="btn" data-a="sitadd">${svg('plus')} Nouvelle situation</button></div>`);
   if(!D.situations.length) return ajout + `<p class="empty">${svg('search')} Aucune situation pour le moment.</p>`;
   const de = id => D.dispositifs.filter(d => L(d.SituationsLiees).includes(id));
   const cur = get('situations', S.sit);
   // en consultation, les situations sans dispositif sont masquées
   const liste = D.situations.filter(x => !CONSULT || de(x.id).length);
-  return `<h2>Quelle est la situation ?</h2>${ajout}<div class="chips">${liste.map(x =>
+  return `${ajout}<h2>Quelle est la situation ?</h2><div class="chips">${liste.map(x =>
       `<button class="chip o ${S.sit===x.id?'sel':''}" data-a="sit" data-i="${x.id}">${esc(x.Nom)} (${de(x.id).length})</button>`).join('')}</div>
     ${!cur ? '' : `<h3>${esc(cur.Nom)}</h3>${CONSULT?'':`<div class="bar"><button class="btn" data-a="edit" data-t="situations" data-i="${cur.id}">${svg('edit')} Renommer</button></div>`}
     ${de(cur.id).length ? listeDisp(de(cur.id)) : '<p class="mu">Aucun dispositif relié. Coche cette situation dans la fiche d\'un dispositif.</p>'}`}`;
 }
 
 // ---------- Résultats de recherche ----------
+function impasse(){
+  const mots = plain(S.q).split(/[^a-z0-9]+/).filter(m => m.length>=4);
+  const proche = (a,b) => b.length>=4 && (a.slice(0,4)===b.slice(0,4) || distance(a,b)<=(a.length>5?2:1));
+  const l = D.situations.filter(x => plain(x.Nom).split(/[^a-z0-9]+/).some(b => mots.some(a => proche(a,b)))).slice(0,6);
+  return `<p class="empty">${svg('search')} Aucun résultat pour « ${esc(S.q.trim())} ».</p>
+    <div style="text-align:center">${l.length ? `<p>Cherchiez-vous l'une de ces situations ?</p><div class="chips" style="justify-content:center">${l.map(x =>
+      `<button class="chip o" data-a="voirsit" data-i="${x.id}">${esc(x.Nom)}</button>`).join('')}</div>` : `<button class="btn" data-a="tab" data-v="situations">${svg('people')} Parcourir les situations</button>`}
+    <div class="sig"><button class="btn" data-a="signal" data-t="manque" data-i="0">Il manque quelque chose</button></div></div>`;
+}
 function searchPage(){
   const bloc = (titre,html) => html ? `<h3>${titre}</h3>${html}` : '';
   const ts = D.themes.filter(t => match(t,F.themes)), ds = D.dispositifs.filter(d => match(d,F.dispositifs)), ps = D.partenaires.filter(p => match(p,F.partenaires));
-  if(!ts.length && !ds.length && !ps.length) return `<p class="empty">${svg('search')} Aucun résultat pour « ${esc(S.q.trim())} ».</p>`;
+  if(!ts.length && !ds.length && !ps.length) return impasse();
   return bloc(`Thèmes (${ts.length})`, ts.length ? `<div class="chips">${ts.map(t=>tag(t,1)).join('')}</div>` : '')
     + bloc(`Dispositifs (${ds.length})`, ds.length ? listeDisp(ds) : '')
     + bloc(`Partenaires (${ps.length})`, ps.map(p => ligneFiche('partenaires', p, p.Commune||p.Type||'')).join(''));
@@ -637,10 +647,18 @@ function cardD(d){
     ${all.length?`<div class="tis">${all.map(t=>`<span style="color:${col(t)}" title="${esc(t.Nom)}">${ico(t.Icone)}</span>`).join('')}</div>`:''}</div>`;
 }
 
+const bascule = v => `<div class="bascule" role="group" aria-label="Façon de chercher">${[['themes','tag','Par thème'],['situations','people','Par situation']].map(([k,ic,lab]) =>
+  `<button class="tab ${v===k?'on':''}" aria-pressed="${v===k}" data-a="tab" data-v="${k}">${svg(ic)} ${lab}</button>`).join('')}</div>`;
+// 2. Quoi de neuf : les trois dernières fiches mises à jour
+function neuf(){
+  const l = ['dispositifs','partenaires'].flatMap(type => D[type].filter(r => r.DateMaj).map(r => ({type,r}))).sort((a,b) => b.r.DateMaj-a.r.DateMaj).slice(0,3);
+  return !l.length ? '' : `<div class="neuf"><span class="mu">Quoi de neuf :</span>${l.map(x => `<button class="chip o" data-a="open" data-t="${x.type}" data-i="${x.r.id}">${esc(x.r.Nom)} · ${
+    new Date(x.r.DateMaj*1000).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',timeZone:'Europe/Paris'})}</button>`).join('')}</div>`;
+}
 function tiles(){
   const ts = D.themes;
   const stats = `<p class="stats">${svg('list')} ${D.dispositifs.length} dispositifs · ${svg('building')} ${D.partenaires.length} partenaires · ${svg('tag')} ${D.themes.length} thèmes — par où veux-tu commencer ?</p>`;
-  if(!ts.length) return stats + empty();
+  if(!ts.length) return stats + bascule('themes') + empty() + neuf();
   const n = ts.length, R = 37;
   const d = Math.max(11, Math.min(20, Math.floor(R*2*Math.PI/n*.92)));
   const nodes = ts.map((t,i) => {
@@ -653,7 +671,7 @@ function tiles(){
       <div class="bub">${CONSULT?'':`<button class="ed" title="Modifier" data-a="edit" data-t="themes" data-i="${t.id}">${svg('edit')}</button>`}
         <span class="ico">${ico(t.Icone)}</span><span class="nm">${esc(t.Nom)}</span><span class="bdg">${nd}</span></div></div>`;
   }).join('');
-  return stats + `<div class="wheel">${nodes}<div class="hub" style="cursor:default"><span>${svg('compass')}</span><b>QUID</b></div></div>`;
+  return stats + bascule('themes') + `<div class="wheel">${nodes}<div class="hub" style="cursor:default"><span>${svg('compass')}</span><b>QUID</b></div></div>` + neuf();
 }
 
 function themePage(){
@@ -920,16 +938,16 @@ document.addEventListener('click', async e => {
     S.form = null; S.cfg = false; return renderOverlay();
   }
   if(a==='signal'){
-    el.parentElement.innerHTML = `<textarea rows="3" maxlength="500" aria-label="Ce qui n'est plus exact" placeholder="Qu'est-ce qui n'est plus exact ? N'indiquez aucune information sur un usager."></textarea>
+    el.parentElement.innerHTML = `<textarea rows="3" maxlength="500" aria-label="Ce qui n'est plus exact" placeholder="${el.dataset.t==='manque'?'Que cherchiez-vous ?':'Qu\'est-ce qui n\'est plus exact ?'} N'indiquez aucune information sur un usager."></textarea>
       <button class="btn p" data-a="sigsend" data-t="${el.dataset.t}" data-i="${i}">Envoyer</button>`;
     return;
   }
   if(a==='sigsend'){
     const zone = el.parentElement, texte = zone.querySelector('textarea').value.trim(), type = el.dataset.t;
-    if(!texte) return toast('Précisez ce qui n\'est plus exact');
+    if(!texte) return toast('Écrivez votre message avant d\'envoyer');
     el.disabled = true;
     try{
-      const f = {TypeFiche:type, FicheId:i, Fiche:get(type,i)?.Nom||'', Commentaire:texte, Date:Math.floor(Date.now()/1000), Traite:false};
+      const f = {TypeFiche:type, FicheId:i, Fiche:type==='manque'?'Contenu manquant':get(type,i)?.Nom||'', Commentaire:texte, Date:Math.floor(Date.now()/1000), Traite:false};
       const r = await grist.docApi.applyUserActions([['AddRecord','Signalements',null,f]]);
       D.signalements.push({...f, id:r.retValues[0]});
       zone.innerHTML = '<p class="mu">Merci, votre signalement est enregistré.</p>';
@@ -943,6 +961,7 @@ document.addEventListener('click', async e => {
     }catch(err){ return toast('Erreur : '+(err.message||err)); }
     return render();
   }
+  if(a==='voirsit'){ S.q=''; $('#q').value=''; S.view='situations'; S.sit=i; S.theme=null; S.openP=null; S.old=false; return render(); }
   if(a==='more'){ S.more = true; return renderOverlay(); }
   if(a==='moreno'){ if(e.target!==el && el.tagName!=='BUTTON') return; S.more=false; return renderOverlay(); }
   if(a==='old'){ S.more=false; if(ouverts().length) SUIVI.vue='signal'; S.old=true; S.q=''; $('#q').value=''; S.openP=null; renderOverlay(); return render(); }
@@ -1050,7 +1069,7 @@ load();
   const zone = document.getElementById('main');
   const fit = () => zone.querySelectorAll(':scope > .wheel').forEach(w => {
     const haut = w.getBoundingClientRect().top + window.scrollY;
-    w.style.maxWidth = Math.max(360, window.innerHeight - haut - 16) + 'px';
+    w.style.maxWidth = Math.max(360, window.innerHeight - haut - 16 - (zone.querySelector(':scope > .neuf')?.offsetHeight || 0)) + 'px';
   });
   new MutationObserver(fit).observe(zone, {childList: true});
   window.addEventListener('resize', fit);
